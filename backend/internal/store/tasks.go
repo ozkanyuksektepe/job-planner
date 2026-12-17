@@ -75,6 +75,7 @@ func scanTask(row interface{ Scan(...any) error }) (Task, error) {
 type TaskFilter struct {
 	Date      *string // plan_date equals
 	From, To  *string // plan_date within [From, To]; both or neither
+	OverdueOn *string // open (draft/approved/in_progress) and planned before this day
 	ProjectID *int64
 	Status    *string
 }
@@ -107,6 +108,13 @@ func (s *Store) ListTasks(ctx context.Context, f TaskFilter) ([]Task, error) {
 		where = append(where, "plan_date BETWEEN ? AND ?")
 		args = append(args, *f.From, *f.To)
 	}
+	if f.OverdueOn != nil {
+		if err := validDate(*f.OverdueOn); err != nil {
+			return nil, err
+		}
+		where = append(where, "plan_date < ? AND status IN ('draft', 'approved', 'in_progress')")
+		args = append(args, *f.OverdueOn)
+	}
 	if f.ProjectID != nil {
 		where = append(where, "project_id = ?")
 		args = append(args, *f.ProjectID)
@@ -119,7 +127,7 @@ func (s *Store) ListTasks(ctx context.Context, f TaskFilter) ([]Task, error) {
 		args = append(args, *f.Status)
 	}
 	if len(where) == 0 {
-		return nil, &ValidationError{"give at least one filter: date, from/to, project_id or status"}
+		return nil, &ValidationError{"give at least one filter: date, from/to, overdue, project_id or status"}
 	}
 
 	rows, err := s.db.QueryContext(ctx, `SELECT `+taskColumns+` FROM tasks WHERE `+strings.Join(where, " AND ")+`

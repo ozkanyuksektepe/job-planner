@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import Layout from '../components/Layout'
 import DayTasks from '../components/DayTasks'
 import DayNote from '../components/DayNote'
+import WeekStrip from '../components/WeekStrip'
 import { QUICK_ADD_ID } from '../components/QuickAdd'
 import { cn, Page, PageHeader } from '../components/ui'
 import {
@@ -107,6 +108,10 @@ export default function DayPage() {
             </div>
           }
         />
+
+        <div className="mb-8">
+          <WeekStrip day={day} />
+        </div>
 
         <DayTasks key={key} date={key} />
         <div className="mt-10">

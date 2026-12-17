@@ -5,7 +5,7 @@ import type { Task, TaskPatch, TaskStatus } from '../lib/api'
 import { snippet } from '../lib/search'
 import Highlight from './Highlight'
 import StatusMenu from './StatusMenu'
-import { useDeleteTask, useProjects, useUpdateTask } from '../lib/hooks'
+import { useDeleteTaskWithUndo, useProjects, useUpdateTask, useUpdateWithUndo } from '../lib/hooks'
 import { addDays, formatShortDate, parseKey, toKey, todayKey } from '../lib/dates'
 import { NEXT_STEP, PRIORITY_COLOR, PRIORITY_LABEL, STATUS_LABEL, STATUS_ORDER, isClosed } from '../lib/tasks'
 import { Button, cn, fieldClass, labelClass, textareaClass } from './ui'
@@ -32,6 +32,15 @@ type Props = {
 export default function TaskItem({ task, context, expanded, onToggle, sortable, highlight }: Props) {
   const update = useUpdateTask()
   const save = (patch: TaskPatch) => update.mutate({ id: task.id, patch })
+  // Changes that take a task out of view (done, cancelled, moved) offer an undo.
+  const updateWithUndo = useUpdateWithUndo()
+  const saveUndo = (patch: TaskPatch, message: string) => updateWithUndo([task], patch, message)
+  const setStatus = (status: TaskStatus) =>
+    status === 'done'
+      ? saveUndo({ status }, 'Görev tamamlandı')
+      : status === 'cancelled'
+        ? saveUndo({ status }, 'Görev iptal edildi')
+        : save({ status })
   const { data: projects } = useProjects()
   const project = task.project_id != null ? projects?.find((p) => p.id === task.project_id) : undefined
 
@@ -58,7 +67,7 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
         {sortable?.handle}
 
         <button
-          onClick={() => save({ status: task.status === 'done' ? 'approved' : 'done' })}
+          onClick={() => setStatus(task.status === 'done' ? 'approved' : 'done')}
           className={cn(
             'mt-px flex size-[18px] shrink-0 items-center justify-center rounded-full border-[1.5px] transition-colors',
             task.status === 'done'
@@ -143,14 +152,14 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
             <Button
               size="sm"
               variant="secondary"
-              onClick={() => save({ status: next.to })}
+              onClick={() => setStatus(next.to)}
               className="opacity-0 group-hover/task:opacity-100 focus-visible:opacity-100"
             >
               {next.label}
             </Button>
           )}
           <div className="hidden w-[8.5rem] justify-end sm:flex">
-            <StatusMenu status={task.status} onChange={(st) => save({ status: st })} onOpenChange={setMenuOpen} />
+            <StatusMenu status={task.status} onChange={setStatus} onOpenChange={setMenuOpen} />
           </div>
           <button
             onClick={onToggle}
@@ -162,16 +171,25 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
         </div>
       </div>
 
-      {expanded && <TaskEditor key={task.id} task={task} save={save} onClose={onToggle} />}
+      {expanded && <TaskEditor key={task.id} task={task} save={save} saveUndo={saveUndo} onClose={onToggle} />}
     </li>
   )
 }
 
-function TaskEditor({ task, save, onClose }: { task: Task; save: (p: TaskPatch) => void; onClose: () => void }) {
+function TaskEditor({
+  task,
+  save,
+  saveUndo,
+  onClose,
+}: {
+  task: Task
+  save: (p: TaskPatch) => void
+  saveUndo: (p: TaskPatch, message: string) => void
+  onClose: () => void
+}) {
   const [title, setTitle] = useState(task.title)
   const [description, setDescription] = useState(task.description)
-  const [confirmDelete, setConfirmDelete] = useState(false)
-  const del = useDeleteTask()
+  const del = useDeleteTaskWithUndo()
   const { data: projects } = useProjects()
   // Archived projects are offered only if the task is already in one.
   const projectOptions = projects?.filter((p) => !p.archived || p.id === task.project_id) ?? []
@@ -202,10 +220,10 @@ function TaskEditor({ task, save, onClose }: { task: Task; save: (p: TaskPatch) 
   const today = todayKey()
   const move =
     task.plan_date == null
-      ? { to: today, label: 'Bugüne planla' }
+      ? { to: today, label: 'Bugüne planla', done: 'Bugüne planlandı' }
       : task.plan_date === today
-        ? { to: toKey(addDays(parseKey(today)!, 1)), label: 'Yarına taşı' }
-        : { to: toKey(addDays(parseKey(task.plan_date)!, 1)), label: 'Sonraki güne taşı' }
+        ? { to: toKey(addDays(parseKey(today)!, 1)), label: 'Yarına taşı', done: 'Yarına taşındı' }
+        : { to: toKey(addDays(parseKey(task.plan_date)!, 1)), label: 'Sonraki güne taşı', done: 'Sonraki güne taşındı' }
 
   return (
     <div
@@ -330,39 +348,27 @@ function TaskEditor({ task, save, onClose }: { task: Task; save: (p: TaskPatch) 
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" icon={CalendarArrowUp} onClick={() => save({ plan_date: move.to })}>
+        <Button size="sm" icon={CalendarArrowUp} onClick={() => saveUndo({ plan_date: move.to }, move.done)}>
           {move.label}
         </Button>
         {task.status !== 'cancelled' && (
-          <Button size="sm" icon={X} onClick={() => save({ status: 'cancelled' })}>
+          <Button size="sm" icon={X} onClick={() => saveUndo({ status: 'cancelled' }, 'Görev iptal edildi')}>
             İptal et
           </Button>
         )}
 
         <div className="ml-auto flex items-center gap-1.5">
-          {confirmDelete ? (
-            <>
-              <span className="mr-1 text-xs text-zinc-500">Silinsin mi?</span>
-              <Button
-                size="sm"
-                variant="danger"
-                autoFocus
-                onClick={() => {
-                  lastSaved.current = description // nothing to save for a deleted task
-                  del.mutate(task.id)
-                }}
-              >
-                Evet, sil
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(false)}>
-                Vazgeç
-              </Button>
-            </>
-          ) : (
-            <Button size="sm" variant="danger-ghost" icon={Trash2} onClick={() => setConfirmDelete(true)}>
-              Sil
-            </Button>
-          )}
+          <Button
+            size="sm"
+            variant="danger-ghost"
+            icon={Trash2}
+            onClick={() => {
+              lastSaved.current = description // nothing to save for a deleted task
+              del(task)
+            }}
+          >
+            Sil
+          </Button>
           <Button size="sm" variant="primary" onClick={onClose}>
             Kapat
           </Button>

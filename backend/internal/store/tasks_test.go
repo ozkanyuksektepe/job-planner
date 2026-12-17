@@ -113,3 +113,28 @@ func TestListTasksDateRange(t *testing.T) {
 		t.Fatal("to before from: want error")
 	}
 }
+
+func TestListTasksOverdue(t *testing.T) {
+	ctx := context.Background()
+	s := newTestStore(t)
+	mk := func(title, date, status string) {
+		t.Helper()
+		if _, err := s.CreateTask(ctx, NewTask{Title: title, PlanDate: &date, Status: status}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mk("old open", "2026-12-10", "approved")
+	mk("old draft", "2026-12-11", "")
+	mk("old done", "2026-12-12", "done")
+	mk("old cancelled", "2026-12-12", "cancelled")
+	mk("today", "2026-12-17", "approved")
+
+	today := "2026-12-17"
+	list, err := s.ListTasks(ctx, TaskFilter{OverdueOn: &today})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := titles(list), []string{"old open", "old draft"}; !equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}

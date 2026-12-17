@@ -13,6 +13,7 @@ import NotesPage from './pages/NotesPage'
 import SearchPage from './pages/SearchPage'
 import StatsPage from './pages/StatsPage'
 import GlobalShortcuts from './components/GlobalShortcuts'
+import Toaster from './components/Toaster'
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: true } },
@@ -34,6 +35,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/istatistik" element={<StatsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        <Toaster />
       </BrowserRouter>
     </QueryClientProvider>
   </StrictMode>,

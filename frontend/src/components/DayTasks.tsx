@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { AlertCircle, ListTodo } from 'lucide-react'
-import { useDayTasks, useReorderTasks } from '../lib/hooks'
+import { AlertCircle, CalendarArrowDown, ListTodo } from 'lucide-react'
+import { useDayTasks, useReorderTasks, useTasks, useUpdateWithUndo } from '../lib/hooks'
+import { todayKey } from '../lib/dates'
 import { isClosed } from '../lib/tasks'
 import Progress from './Progress'
 import QuickAdd from './QuickAdd'
 import TaskSection from './TaskSection'
-import { EmptyState, Spinner } from './ui'
+import { Button, EmptyState, Spinner } from './ui'
 
 export default function DayTasks({ date }: { date: string }) {
   const { data: tasks, isPending, error } = useDayTasks(date)
@@ -27,6 +28,8 @@ export default function DayTasks({ date }: { date: string }) {
           Görevler yüklenemedi: {error.message}
         </div>
       )}
+
+      {date === todayKey() && <OverdueTasks today={date} expanded={expanded} onToggle={toggle} />}
 
       {isPending ? (
         <Spinner />
@@ -55,5 +58,43 @@ export default function DayTasks({ date }: { date: string }) {
         </>
       )}
     </div>
+  )
+}
+
+/** Open tasks from earlier days, shown on today's page with a way to bring them all to today. */
+function OverdueTasks({
+  today,
+  expanded,
+  onToggle,
+}: {
+  today: string
+  expanded: number | null
+  onToggle: (id: number) => void
+}) {
+  const { data: overdue } = useTasks({ overdue: today })
+  const updateWithUndo = useUpdateWithUndo()
+  if (!overdue?.length) return null
+
+  return (
+    <TaskSection
+      title={<span className="text-rose-600">Gecikenler</span>}
+      tasks={overdue}
+      context="approval"
+      expanded={expanded}
+      onToggle={onToggle}
+      collapsible
+      action={
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={CalendarArrowDown}
+          onClick={() =>
+            updateWithUndo(overdue, { plan_date: today }, `${overdue.length} görev bugüne taşındı`)
+          }
+        >
+          Hepsini bugüne taşı
+        </Button>
+      }
+    />
   )
 }

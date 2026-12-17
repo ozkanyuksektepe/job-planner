@@ -1,3 +1,4 @@
+import { useCallback, useSyncExternalStore } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import {
   api,
@@ -5,10 +6,13 @@ import {
   type NewTask,
   type Project,
   type ProjectPatch,
+  type SearchResult,
   type Task,
   type TaskFilter,
   type TaskPatch,
 } from './api'
+import { isClosed } from './tasks'
+import { toast } from './toast'
 
 export const qk = {
   calendar: (from: string, to: string) => ['calendar', from, to] as const,
@@ -28,6 +32,9 @@ export const qk = {
 /** Whether a task belongs in a list loaded with filter f. */
 function matches(t: Task, f: TaskFilter): boolean {
   if (f.date !== undefined && t.plan_date !== f.date) return false
+  if (f.overdue !== undefined) {
+    if (t.plan_date == null || t.plan_date >= f.overdue || isClosed(t.status)) return false
+  }
   if (f.from !== undefined && f.to !== undefined) {
     if (t.plan_date == null || t.plan_date < f.from || t.plan_date > f.to) return false
   }
@@ -44,8 +51,34 @@ export function useCalendar(from: string, to: string) {
   return useQuery({ queryKey: qk.calendar(from, to), queryFn: () => api.calendar(from, to) })
 }
 
+// Tasks deleted with an undo window: hidden at once, deleted on the server when the
+// window ends. Lists filter them out even if a refetch brings them back meanwhile.
+let hiddenIds: ReadonlySet<number> = new Set()
+const hiddenListeners = new Set<() => void>()
+function setHidden(id: number, hidden: boolean) {
+  const next = new Set(hiddenIds)
+  if (hidden) next.add(id)
+  else next.delete(id)
+  hiddenIds = next
+  hiddenListeners.forEach((l) => l())
+}
+function useHiddenIds() {
+  return useSyncExternalStore(
+    (l) => {
+      hiddenListeners.add(l)
+      return () => hiddenListeners.delete(l)
+    },
+    () => hiddenIds,
+  )
+}
+
 export function useTasks(f: TaskFilter) {
-  return useQuery({ queryKey: qk.tasks(f), queryFn: () => api.tasks(f) })
+  const hidden = useHiddenIds()
+  const select = useCallback(
+    (list: Task[]) => (hidden.size ? list.filter((t) => !hidden.has(t.id)) : list),
+    [hidden],
+  )
+  return useQuery({ queryKey: qk.tasks(f), queryFn: () => api.tasks(f), select })
 }
 
 export const useDayTasks = (date: string) => useTasks({ date })
@@ -66,11 +99,17 @@ export function useStats(today: string, days: number) {
 }
 
 export function useSearch(q: string) {
+  const hidden = useHiddenIds()
+  const select = useCallback(
+    (r: SearchResult) => (hidden.size ? { ...r, tasks: r.tasks.filter((t) => !hidden.has(t.id)) } : r),
+    [hidden],
+  )
   return useQuery({
     queryKey: qk.search(q.trim()),
     queryFn: () => api.search(q.trim()),
     enabled: q.trim() !== '',
     placeholderData: keepPreviousData,
+    select,
   })
 }
 
@@ -171,6 +210,50 @@ export function useDeleteTask() {
     onSettled: invalidate,
   })
 }
+
+/**
+ * Deletes a task with a few seconds to undo: it disappears at once and is removed on
+ * the server only when the toast goes away (or the page closes).
+ */
+export function useDeleteTaskWithUndo() {
+  const invalidate = useInvalidateAll()
+  return (task: Task) => {
+    setHidden(task.id, true)
+    toast({
+      message: `“${short(task.title)}” silindi`,
+      undo: () => setHidden(task.id, false),
+      onExpire: () => {
+        fetch(`/api/tasks/${task.id}`, { method: 'DELETE', keepalive: true })
+          .catch(() => undefined)
+          .finally(() => {
+            void invalidate().then(() => setHidden(task.id, false))
+          })
+      },
+    })
+  }
+}
+
+/**
+ * Updates tasks and offers to undo it: the toast's undo puts back the fields the
+ * patch changed, as they were.
+ */
+export function useUpdateWithUndo() {
+  const update = useUpdateTask()
+  return (tasks: Task[], patch: TaskPatch, message: string) => {
+    const before = tasks.map((t) => {
+      const prev: TaskPatch = {}
+      for (const k of Object.keys(patch) as (keyof TaskPatch)[]) (prev as Record<string, unknown>)[k] = t[k]
+      return { id: t.id, prev }
+    })
+    for (const t of tasks) update.mutate({ id: t.id, patch })
+    toast({
+      message,
+      undo: () => before.forEach(({ id, prev }) => update.mutate({ id, patch: prev })),
+    })
+  }
+}
+
+const short = (s: string) => (s.length > 40 ? s.slice(0, 39) + '…' : s)
 
 /** Reorders a day's tasks: ids in their new order (others keep theirs, after them). */
 export function useReorderTasks(date: string) {

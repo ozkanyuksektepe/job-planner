@@ -47,6 +47,8 @@ export type TaskFilter = {
   /** plan_date within [from, to]; give both. */
   from?: string
   to?: string
+  /** Open tasks planned before this day. */
+  overdue?: string
   project_id?: number
   status?: TaskStatus
 }
@@ -103,6 +105,7 @@ export const api = {
   tasks: (f: TaskFilter) => {
     const q = new URLSearchParams()
     if (f.date) q.set('date', f.date)
+    if (f.overdue) q.set('overdue', f.overdue)
     if (f.from && f.to) {
       q.set('from', f.from)
       q.set('to', f.to)

@@ -14,6 +14,9 @@ Ekranlar:
 - `/notlar` — tüm gün notları (yeniden eskiye). Gün sayfasının altında "Günün notu" (otomatik kaydedilir, boş not silinir); notu olan günler takvimde ikonla işaretlenir.
 - `/ara?q=` — görev, proje ve notlarda arama; `⌘K`/`Ctrl+K` her yerden, `/` yazı alanı dışından açar. Türkçe harf ve aksan duyarsız (Go'da `store.Fold`, frontend'de `lib/search.ts` aynı katlamayı yapar); tüm kelimeler eşleşmeli.
 - `/istatistik` — sayı kutuları (bu hafta tamamlanan, açık, onay bekleyen, tarihi geçmiş), son 30 günde tamamlananlar grafiği, durum dağılımı, proje ilerlemeleri.
+- Gün sayfasının üstünde hafta şeridi (`WeekStrip`, Pzt–Paz, gün başına `done/total`). Bugünün sayfasında "Gecikenler": önceki günlerden açık kalan görevler + "Hepsini bugüne taşı".
+- Hızlı ekleme yazılan kelimeleri anlar (`lib/quickParse.ts`): `bugün`, `yarın`, `öbür gün`, gün adları, `15.01`, `15 ocak` → tarih; `#proje` → proje; `!yüksek`/`!orta`/`!düşük` (`!3/!2/!1`) → öncelik. Algılananlar altta etiket olarak görünür, × ile yok sayılır.
+- Geri al: tamamla, iptal, taşı ve sil işlemleri alttaki bildirimden 5 sn içinde geri alınabilir (`lib/toast.ts`, `Toaster`). Silme ertelenir: görev hemen gizlenir, sunucudan bildirim kapanınca (ya da sayfa kapanırken) silinir.
 - Gün sayfasında açık görevler sürükle-bırak ile sıralanır (tutamaç satırın solunda, üzerine gelince görünür; klavyeyle Boşluk + ↑/↓).
 - Sol menü (`Layout`) tüm iç sayfalarda ortak: Ara, Takvim, Günün planı, Onay bekleyenler (sayaçlı), Projeler + aktif proje listesi. Takvim başlığında da Onay bekleyenler ve Projeler bağlantısı var.
 - Gün sayfasında görevler: hızlı ekleme (Enter), satırda tıklanabilir durum etiketi (`StatusMenu`, tüm durumlardan seçilir) + tek tıkla sonraki adım (Onayla → Başla → Tamamla), daire ile tamamla/geri al, satıra tıklayınca satır içi düzenleyici (başlık, açıklama, durum, öncelik, tarih, yarına taşı, iptal, sil). Tamamlanan/iptal edilenler "Kapananlar" bölümünde.
@@ -69,7 +72,7 @@ frontend/ (Vite + React 19 + TS + Tailwind v4 + TanStack Query + react-router)
 API:
 - `GET /api/health`
 - `GET /api/calendar?from=YYYY-MM-DD&to=YYYY-MM-DD` → `[{date,total,done}]` (iptal edilenler sayılmaz, boş günler dönmez)
-- `GET /api/tasks?date=&from=&to=&project_id=&status=` → en az bir filtre zorunlu (`from`/`to` birlikte, plan_date aralığı); sıralama: tarihliler gün sırasıyla, sonra tarihsizler
+- `GET /api/tasks?date=&from=&to=&overdue=&project_id=&status=` → en az bir filtre zorunlu (`from`/`to` birlikte, plan_date aralığı; `overdue=GÜN` o günden önce planlanmış açık görevler); sıralama: tarihliler gün sırasıyla, sonra tarihsizler
 - `POST /api/tasks` `{title, plan_date, project_id?, description?, status?, priority?}` → 201
 - `GET|PATCH|DELETE /api/tasks/{id}` — PATCH kısmi: `project_id, title, description, status, priority, plan_date` (`null` temizler); bilinmeyen alan 400
 - `PUT /api/tasks/order` `{date, ids}` → o günün sırası (listelenmeyenler sonra gelir). Gün listesi en yeni görev üstte olacak şekilde sıralıdır: yeni görev ve başka güne taşınan görev günün en üstüne eklenir (`firstSortOrder`).
