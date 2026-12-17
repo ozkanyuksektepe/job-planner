@@ -8,12 +8,16 @@ import (
 	"net/http"
 	"strconv"
 
+	"jobplanner/internal/backup"
 	"jobplanner/internal/store"
 )
 
-type API struct{ store *store.Store }
+type API struct {
+	store   *store.Store
+	backups *backup.Manager
+}
 
-func New(s *store.Store) *API { return &API{store: s} }
+func New(s *store.Store, b *backup.Manager) *API { return &API{store: s, backups: b} }
 
 // Register mounts all /api routes on mux.
 func (a *API) Register(mux *http.ServeMux) {
@@ -39,6 +43,11 @@ func (a *API) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/projects/{id}", a.getProject)
 	mux.HandleFunc("PATCH /api/projects/{id}", a.updateProject)
 	mux.HandleFunc("DELETE /api/projects/{id}", a.deleteProject)
+	mux.HandleFunc("GET /api/backups", a.listBackups)
+	mux.HandleFunc("POST /api/backups", a.createBackup)
+	mux.HandleFunc("GET /api/backups/{name}", a.downloadBackup)
+	mux.HandleFunc("GET /api/export", a.export)
+
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "unknown endpoint")
 	})

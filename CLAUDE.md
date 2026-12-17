@@ -13,6 +13,7 @@ Ekranlar:
 - `/projeler` — proje kartları (ilerleme, onay bekleyen, aktif); arşivlenenler ayrı bölümde. `/projeler/:id` — proje detayı: düzenle, arşivle, sil (görevler silinmez, projesiz kalır); görevler "Onay bekleyen / Aktif / Kapananlar".
 - `/notlar` — tüm gün notları (yeniden eskiye). Gün sayfasının altında "Günün notu" (otomatik kaydedilir, boş not silinir); notu olan günler takvimde ikonla işaretlenir.
 - `/ara?q=` — görev, proje ve notlarda arama; `⌘K`/`Ctrl+K` her yerden, `/` yazı alanı dışından açar. Türkçe harf ve aksan duyarsız (Go'da `store.Fold`, frontend'de `lib/search.ts` aynı katlamayı yapar); tüm kelimeler eşleşmeli.
+- `/yedek` — yedekler: son yedek, otomatik yedek bilgisi, klasör, yedek listesi (indir), "Şimdi yedekle", JSON dışa aktarma ve geri yükleme talimatı.
 - `/istatistik` — sayı kutuları (bu hafta tamamlanan, açık, onay bekleyen, tarihi geçmiş), son 30 günde tamamlananlar grafiği, durum dağılımı, proje ilerlemeleri.
 - Gün sayfasının üstünde hafta şeridi (`WeekStrip`, Pzt–Paz, gün başına `done/total`). Bugünün sayfasında "Gecikenler": önceki günlerden açık kalan görevler + "Hepsini bugüne taşı".
 - Hızlı ekleme yazılan kelimeleri anlar (`lib/quickParse.ts`): `bugün`, `yarın`, `öbür gün`, gün adları, `15.01`, `15 ocak` → tarih; `#proje` → proje; `!yüksek`/`!orta`/`!düşük` (`!3/!2/!1`) → öncelik. Algılananlar altta etiket olarak görünür, × ile yok sayılır.
@@ -41,13 +42,14 @@ Veri modeli: görev bir **güne** (`plan_date`, NULL = tarihsiz) ve isteğe bağ
 | `make run` | `build` + binary'yi başlatır (http://127.0.0.1:8080) |
 | `make check` | `go vet` + `go test` + `go build` + frontend build (tip kontrolü dahil) |
 
-Go Homebrew ile kurulu: `/opt/homebrew/bin/go` (Makefile PATH'e ekler). Veritabanı varsayılan olarak repo kökünde `jobplanner.db` (gitignore'da).
+Go Homebrew ile kurulu: `/opt/homebrew/bin/go` (Makefile PATH'e ekler). Veritabanı varsayılan olarak repo kökünde `jobplanner.db`, yedekleri `backups/` klasöründe (ikisi de gitignore'da).
 
 ## Mimari
 
 ```
 backend/  (Go modülü: jobplanner, SQLite: modernc.org/sqlite — cgo yok)
-  cmd/jobplanner/main.go     flag'ler: -addr (JOBPLANNER_ADDR), -db (JOBPLANNER_DB)
+  cmd/jobplanner/main.go     flag'ler: -addr (JOBPLANNER_ADDR), -db (JOBPLANNER_DB), -backup-dir (JOBPLANNER_BACKUP_DIR; varsayılan db'nin yanında backups/), -backup-keep (14)
+  internal/backup/           VACUUM INTO ile tutarlı yedek; açılışta ve saatte bir kontrol, son yedek 24 saatten eskiyse yenisi; en yeni N tutulur
   internal/db/               SQLite açma + gömülü migration'lar (migrations/NNN_*.sql, schema_migrations tablosu)
   internal/store/            tüm SQL; ValidationError → 400, ErrNotFound → 404
   internal/api/              net/http, Go 1.22+ desenleri ("GET /api/calendar")
@@ -77,6 +79,8 @@ API:
 - `GET|PATCH|DELETE /api/tasks/{id}` — PATCH kısmi: `project_id, title, description, status, priority, plan_date` (`null` temizler); bilinmeyen alan 400
 - `PUT /api/tasks/order` `{date, ids}` → o günün sırası (listelenmeyenler sonra gelir). Gün listesi en yeni görev üstte olacak şekilde sıralıdır: yeni görev ve başka güne taşınan görev günün en üstüne eklenir (`firstSortOrder`).
 - `GET /api/notes`, `GET|PUT /api/notes/{date}` `{body}` (boş body notu siler). Takvim özeti `has_note` da döner.
+- `GET /api/backups` → `{dir, keep, backups:[{name,size,created_at}]}` (yeniden eskiye), `POST /api/backups` şimdi yedek alır, `GET /api/backups/{name}` dosyayı indirir (yalnızca `jobplanner-YYYY-MM-DD-HHMMSS.db` adları)
+- `GET /api/export` → tüm proje, görev ve notlar JSON olarak (indirme)
 - `GET /api/search?q=` → `{tasks, projects, notes}` (görevlerde başlık eşleşmeleri önce, en fazla 100)
 - `GET /api/stats?today=YYYY-MM-DD&days=30` → `{by_status, overdue, due_today, completed_by_day, created_in_range}`; `today` istemcinin local tarihi
 - `GET|POST /api/projects`, `GET|PATCH|DELETE /api/projects/{id}` — liste `stats {total, done, draft, open}` ile döner (iptaller sayılmaz); PATCH: `name, description, color, archived`

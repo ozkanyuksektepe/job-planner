@@ -98,6 +98,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>
 }
 
+export type BackupInfo = { name: string; size: number; created_at: string }
+export type BackupList = { dir: string; keep: number; backups: BackupInfo[] }
+
 export const api = {
   calendar: (from: string, to: string) =>
     request<DaySummary[]>(`/api/calendar?from=${from}&to=${to}`),
@@ -124,6 +127,9 @@ export const api = {
   search: (q: string) => request<SearchResult>(`/api/search?q=${encodeURIComponent(q)}`),
 
   stats: (today: string, days: number) => request<Stats>(`/api/stats?today=${today}&days=${days}`),
+
+  backups: () => request<BackupList>('/api/backups'),
+  createBackup: () => request<BackupInfo>('/api/backups', { method: 'POST' }),
 
   notes: () => request<DayNote[]>('/api/notes'),
   note: (date: string) => request<DayNote>(`/api/notes/${date}`),

@@ -27,6 +27,7 @@ export const qk = {
   searchAll: ['search'] as const,
   stats: (today: string, days: number) => ['stats', today, days] as const,
   statsAll: ['stats'] as const,
+  backups: ['backups'] as const,
 }
 
 /** Whether a task belongs in a list loaded with filter f. */
@@ -310,5 +311,19 @@ export function useDeleteProject() {
   return useMutation({
     mutationFn: (id: number) => api.deleteProject(id),
     onSettled: invalidate,
+  })
+}
+
+// ---- backups ----
+
+export function useBackups() {
+  return useQuery({ queryKey: qk.backups, queryFn: api.backups })
+}
+
+export function useCreateBackup() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: api.createBackup,
+    onSettled: () => qc.invalidateQueries({ queryKey: qk.backups }),
   })
 }

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import {
   CalendarDays,
   ChartColumn,
+  DatabaseBackup,
   Inbox,
   LayoutGrid,
   ListTodo,
@@ -19,7 +20,7 @@ import Logo from './Logo'
 import ThemeToggle from './ThemeToggle'
 
 /** Which sidebar entry is current: a section, or a project id. */
-export type NavActive = 'day' | 'approval' | 'projects' | 'notes' | 'search' | 'stats' | number
+export type NavActive = 'day' | 'approval' | 'projects' | 'notes' | 'search' | 'stats' | 'backup' | number
 
 type Props = {
   active: NavActive
@@ -77,6 +78,9 @@ export default function Layout({ active, dayKey, calendarHref = '/', children }:
             </NavItem>
             <NavItem to="/istatistik" icon={ChartColumn} active={active === 'stats'}>
               İstatistikler
+            </NavItem>
+            <NavItem to="/yedek" icon={DatabaseBackup} active={active === 'backup'}>
+              Yedekler
             </NavItem>
           </div>
 

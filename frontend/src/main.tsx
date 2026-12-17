@@ -12,6 +12,7 @@ import ProjectPage from './pages/ProjectPage'
 import NotesPage from './pages/NotesPage'
 import SearchPage from './pages/SearchPage'
 import StatsPage from './pages/StatsPage'
+import BackupPage from './pages/BackupPage'
 import GlobalShortcuts from './components/GlobalShortcuts'
 import Toaster from './components/Toaster'
 
@@ -33,6 +34,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/notlar" element={<NotesPage />} />
           <Route path="/ara" element={<SearchPage />} />
           <Route path="/istatistik" element={<StatsPage />} />
+          <Route path="/yedek" element={<BackupPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         <Toaster />
