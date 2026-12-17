@@ -66,7 +66,7 @@ export default function SearchPage() {
                     {data.projects.map((p) => (
                       <ResultLink key={p.id} to={`/projeler/${p.id}`}>
                         <span
-                          className="flex size-7 shrink-0 items-center justify-center rounded-md text-xs font-semibold text-white"
+                          className="flex size-7 shrink-0 items-center justify-center rounded-md text-xs font-semibold text-on-color"
                           style={{ backgroundColor: p.color }}
                           aria-hidden
                         >

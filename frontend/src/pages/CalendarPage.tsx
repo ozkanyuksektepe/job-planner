@@ -13,6 +13,7 @@ import {
   todayKey,
 } from '../lib/dates'
 import Logo from '../components/Logo'
+import ThemeToggle from '../components/ThemeToggle'
 import { cn, Kbd } from '../components/ui'
 
 const monthNameFmt = new Intl.DateTimeFormat('tr-TR', { month: 'long' })
@@ -170,7 +171,7 @@ export default function CalendarPage() {
                       className={cn(
                         'flex size-7 items-center justify-center rounded-full text-[13px] tabular-nums',
                         isToday
-                          ? 'bg-accent-600 font-semibold text-white shadow-xs'
+                          ? 'bg-accent-600 font-semibold text-on-color shadow-xs'
                           : inMonth
                             ? 'font-medium text-zinc-700 group-hover:bg-white group-hover:shadow-xs'
                             : 'text-zinc-300',
@@ -210,15 +211,20 @@ export default function CalendarPage() {
           </div>
         </div>
 
-        <p className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-zinc-400">
-          <span>Bir güne tıklayarak o günün planını açın</span>
-          <span>
-            <Kbd>←</Kbd> <Kbd>→</Kbd> ay değiştirir
-          </span>
-          <span>
-            <Kbd>T</Kbd> bugün
-          </span>
-        </p>
+        <div className="mt-2 flex items-center gap-4">
+          <ThemeToggle className="w-40 shrink-0" />
+          <p className="flex flex-1 flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-zinc-400">
+            <span>Bir güne tıklayarak o günün planını açın</span>
+            <span>
+              <Kbd>←</Kbd> <Kbd>→</Kbd> ay değiştirir
+            </span>
+            <span>
+              <Kbd>T</Kbd> bugün
+            </span>
+          </p>
+          {/* balances the toggle so the hints stay centered */}
+          <span className="hidden w-40 shrink-0 md:block" aria-hidden />
+        </div>
       </div>
     </div>
   )

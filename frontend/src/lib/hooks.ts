@@ -133,7 +133,9 @@ export function useCreateTask() {
     mutationFn: (t: NewTask) => api.createTask(t),
     onSuccess: (task) => {
       for (const [key, list] of qc.getQueriesData<Task[]>({ queryKey: qk.tasksAll })) {
-        if (list && matches(task, filterOf(key))) qc.setQueryData<Task[]>(key, [...list, task])
+        if (!list || !matches(task, filterOf(key))) continue
+        // A day lists its newest task first; other lists are re-sorted by the refetch.
+        qc.setQueryData<Task[]>(key, filterOf(key).date ? [task, ...list] : [...list, task])
       }
     },
     onSettled: invalidate,

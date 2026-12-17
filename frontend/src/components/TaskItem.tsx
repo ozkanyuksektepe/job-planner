@@ -4,9 +4,10 @@ import { CalendarArrowUp, CalendarDays, Check, ChevronDown, Flag, Trash2, X } fr
 import type { Task, TaskPatch, TaskStatus } from '../lib/api'
 import { snippet } from '../lib/search'
 import Highlight from './Highlight'
+import StatusMenu from './StatusMenu'
 import { useDeleteTask, useProjects, useUpdateTask } from '../lib/hooks'
 import { addDays, formatShortDate, parseKey, toKey, todayKey } from '../lib/dates'
-import { NEXT_STEP, PRIORITY_COLOR, PRIORITY_LABEL, STATUS_DOT, STATUS_LABEL, STATUS_ORDER, isClosed } from '../lib/tasks'
+import { NEXT_STEP, PRIORITY_COLOR, PRIORITY_LABEL, STATUS_LABEL, STATUS_ORDER, isClosed } from '../lib/tasks'
 import { Button, cn, fieldClass, labelClass, textareaClass } from './ui'
 
 /** Where the list is shown; decides which details are redundant. */
@@ -34,6 +35,7 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
   const { data: projects } = useProjects()
   const project = task.project_id != null ? projects?.find((p) => p.id === task.project_id) : undefined
 
+  const [menuOpen, setMenuOpen] = useState(false)
   const closed = isClosed(task.status)
   const next = NEXT_STEP[task.status]
   const overdue = !closed && task.plan_date != null && task.plan_date < todayKey()
@@ -47,6 +49,7 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
       className={cn(
         // rows round their own corners so the card needs no overflow clipping (dragged rows can lift out)
         'group/task relative transition-colors first:rounded-t-xl last:rounded-b-xl',
+        menuOpen && 'z-20',
         expanded ? 'bg-zinc-50/70' : 'bg-white hover:bg-zinc-50/80',
         sortable?.dragging && 'z-10 rounded-xl shadow-pop ring-1 ring-zinc-200',
       )}
@@ -59,7 +62,7 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
           className={cn(
             'mt-px flex size-[18px] shrink-0 items-center justify-center rounded-full border-[1.5px] transition-colors',
             task.status === 'done'
-              ? 'border-emerald-500 bg-emerald-500 text-white'
+              ? 'border-emerald-500 bg-emerald-500 text-on-color'
               : task.status === 'cancelled'
                 ? 'border-zinc-200 bg-zinc-100 text-zinc-400'
                 : 'border-zinc-300 text-transparent hover:border-emerald-500 hover:text-emerald-500',
@@ -146,10 +149,9 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
               {next.label}
             </Button>
           )}
-          <span className="hidden w-[7.5rem] items-center justify-end gap-1.5 text-xs text-zinc-500 sm:flex">
-            <span className={cn('size-1.5 rounded-full', STATUS_DOT[task.status])} />
-            {STATUS_LABEL[task.status]}
-          </span>
+          <div className="hidden w-[8.5rem] justify-end sm:flex">
+            <StatusMenu status={task.status} onChange={(st) => save({ status: st })} onOpenChange={setMenuOpen} />
+          </div>
           <button
             onClick={onToggle}
             className="rounded-md p-1 text-zinc-300 hover:bg-zinc-100 hover:text-zinc-600"

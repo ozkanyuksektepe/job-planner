@@ -73,7 +73,7 @@ export default function ProjectPage() {
           title={
             <span className="flex items-center gap-3">
               <span
-                className="flex size-8 shrink-0 items-center justify-center rounded-lg text-sm font-semibold text-white"
+                className="flex size-8 shrink-0 items-center justify-center rounded-lg text-sm font-semibold text-on-color"
                 style={{ backgroundColor: project.color }}
                 aria-hidden
               >

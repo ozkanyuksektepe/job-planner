@@ -10,10 +10,10 @@ type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'danger-ghost'
 type Size = 'sm' | 'md'
 
 const variants: Record<Variant, string> = {
-  primary: 'bg-zinc-900 text-white shadow-xs hover:bg-zinc-800 disabled:bg-zinc-300',
+  primary: 'bg-zinc-900 text-white shadow-xs hover:bg-zinc-800 disabled:bg-zinc-200 disabled:text-zinc-400 disabled:shadow-none',
   secondary: 'border border-zinc-200 bg-white text-zinc-700 shadow-xs hover:bg-zinc-50 hover:text-zinc-900',
   ghost: 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900',
-  danger: 'bg-rose-600 text-white shadow-xs hover:bg-rose-700',
+  danger: 'bg-rose-600 text-on-color shadow-xs hover:bg-rose-700',
   'danger-ghost': 'text-rose-600 hover:bg-rose-50',
 }
 const sizes: Record<Size, string> = {

@@ -16,7 +16,7 @@ Ekranlar:
 - `/istatistik` — sayı kutuları (bu hafta tamamlanan, açık, onay bekleyen, tarihi geçmiş), son 30 günde tamamlananlar grafiği, durum dağılımı, proje ilerlemeleri.
 - Gün sayfasında açık görevler sürükle-bırak ile sıralanır (tutamaç satırın solunda, üzerine gelince görünür; klavyeyle Boşluk + ↑/↓).
 - Sol menü (`Layout`) tüm iç sayfalarda ortak: Ara, Takvim, Günün planı, Onay bekleyenler (sayaçlı), Projeler + aktif proje listesi. Takvim başlığında da Onay bekleyenler ve Projeler bağlantısı var.
-- Gün sayfasında görevler: hızlı ekleme (Enter), satırda durum rozeti + tek tıkla sonraki adım (Onayla → Başla → Tamamla), daire ile tamamla/geri al, satıra tıklayınca satır içi düzenleyici (başlık, açıklama, durum, öncelik, tarih, yarına taşı, iptal, sil). Tamamlanan/iptal edilenler "Kapananlar" bölümünde.
+- Gün sayfasında görevler: hızlı ekleme (Enter), satırda tıklanabilir durum etiketi (`StatusMenu`, tüm durumlardan seçilir) + tek tıkla sonraki adım (Onayla → Başla → Tamamla), daire ile tamamla/geri al, satıra tıklayınca satır içi düzenleyici (başlık, açıklama, durum, öncelik, tarih, yarına taşı, iptal, sil). Tamamlanan/iptal edilenler "Kapananlar" bölümünde.
 - Klavye: takvimde ← → ay, gün sayfasında ← → gün, `N` yeni görev kutusu; ikisinde de `T` bugüne gider. Kısayollar input/textarea/select içindeyken çalışmaz.
 
 Veri modeli: görev bir **güne** (`plan_date`, NULL = tarihsiz) ve isteğe bağlı bir **projeye** (`project_id`) bağlıdır. Proje: ad, açıklama, renk (`#rrggbb`), `archived`. Durumlar: `draft → approved → in_progress → done` (+ `cancelled`). `approved_at` draft'tan çıkınca, `completed_at` done olunca store tarafından otomatik set edilir; geri dönünce temizlenir. Öncelik 0–3 (Yok/Düşük/Orta/Yüksek).
@@ -72,7 +72,7 @@ API:
 - `GET /api/tasks?date=&project_id=&status=` → en az bir filtre zorunlu; sıralama: tarihliler gün sırasıyla, sonra tarihsizler
 - `POST /api/tasks` `{title, plan_date, project_id?, description?, status?, priority?}` → 201
 - `GET|PATCH|DELETE /api/tasks/{id}` — PATCH kısmi: `project_id, title, description, status, priority, plan_date` (`null` temizler); bilinmeyen alan 400
-- `PUT /api/tasks/order` `{date, ids}` → o günün sırası (listelenmeyenler sonra gelir). Yeni görev ve başka güne taşınan görev günün sonuna eklenir.
+- `PUT /api/tasks/order` `{date, ids}` → o günün sırası (listelenmeyenler sonra gelir). Gün listesi en yeni görev üstte olacak şekilde sıralıdır: yeni görev ve başka güne taşınan görev günün en üstüne eklenir (`firstSortOrder`).
 - `GET /api/notes`, `GET|PUT /api/notes/{date}` `{body}` (boş body notu siler). Takvim özeti `has_note` da döner.
 - `GET /api/search?q=` → `{tasks, projects, notes}` (görevlerde başlık eşleşmeleri önce, en fazla 100)
 - `GET /api/stats?today=YYYY-MM-DD&days=30` → `{by_status, overdue, due_today, completed_by_day, created_in_range}`; `today` istemcinin local tarihi
@@ -81,6 +81,8 @@ API:
 ## Tasarım dili
 
 Sade ve nötr: renkler `zinc` tonları, tek vurgu rengi `accent` (indigo, `index.css` `@theme`'de) ve az kullanılır. Birincil buton koyu (`zinc-900`). Kartlar `rounded-xl border-zinc-200/80 shadow-card`; görev listeleri tek kart içinde `divide-y` satırlar. Durumlar renkli nokta + metin (`STATUS_DOT`); bölüm başlıkları küçük, büyük harfli `zinc-400`. Yazı tipi Inter.
+
+Açık/koyu tema: sol alttaki kayan göstergeli Light | Dark seçici (`ThemeToggle`; takvimde de sol altta) `<html>`'e `dark` sınıfı koyar, seçim `localStorage`'da (`lib/theme.ts`), kayıt yoksa sistem tercihi; `index.html`'deki küçük betik ilk boyamadan önce uygular. Koyu tema `index.css`'teki `.dark` bloğunda renk değişkenlerini yeniden tanımlayarak çalışır (zinc ölçeği ters, `white` = yüzey, açık tonlar yarı saydam), bu yüzden bileşenlere `dark:` sınıfı yazmaya gerek yok: yalnızca zinc/white ve tanımlı tonları kullan. Renkli zemin üstündeki beyaz yazı için `text-white` değil `text-on-color` kullan.
 
 ## Kurallar
 

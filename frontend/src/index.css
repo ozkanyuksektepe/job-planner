@@ -1,5 +1,8 @@
 @import 'tailwindcss';
 
+/* Dark mode is a class on <html> (set by lib/theme.ts and the inline script in index.html). */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
   /* One accent, used sparingly: today, focus, active, progress. */
@@ -9,6 +12,8 @@
   --color-accent-500: var(--color-indigo-500);
   --color-accent-600: var(--color-indigo-600);
   --color-accent-700: var(--color-indigo-700);
+  /* Text on a colored fill (today, project initials, checked box): white in both themes. */
+  --color-on-color: #fff;
   --shadow-xs: 0 1px 2px 0 rgb(24 24 27 / 0.04);
   --shadow-card: 0 1px 2px 0 rgb(24 24 27 / 0.04), 0 1px 3px 0 rgb(24 24 27 / 0.03);
   --shadow-pop: 0 10px 30px -10px rgb(24 24 27 / 0.25), 0 4px 10px -4px rgb(24 24 27 / 0.1);
@@ -44,4 +49,50 @@ body {
 input[type='date']::-webkit-calendar-picker-indicator {
   opacity: 0.5;
   cursor: pointer;
+}
+
+/*
+ * Dark theme. Pages are written with the zinc scale, white surfaces and a few tints;
+ * here those tokens are re-pointed so every page turns dark without per-element
+ * dark: classes. zinc runs the other way (900 = brightest text), white is the surface,
+ * and light tints become translucent ones.
+ */
+.dark {
+  color-scheme: dark;
+  --color-white: #161618;
+  --color-zinc-50: #1c1c1f;
+  --color-zinc-100: #26262a;
+  --color-zinc-200: #303035;
+  --color-zinc-300: #46464d;
+  --color-zinc-400: #7c7c86;
+  --color-zinc-500: #9e9ea7;
+  --color-zinc-600: #b5b5bd;
+  --color-zinc-700: #cfcfd5;
+  --color-zinc-800: #e2e2e6;
+  --color-zinc-900: #f4f4f5;
+  --color-zinc-950: #fafafa;
+
+  --color-accent-50: rgb(99 102 241 / 0.18);
+  --color-accent-100: rgb(99 102 241 / 0.35);
+  --color-accent-200: rgb(99 102 241 / 0.5);
+  --color-accent-700: #a5b4fc;
+  --color-amber-100: rgb(245 158 11 / 0.18);
+  --color-amber-700: #fcd34d;
+  --color-rose-50: rgb(244 63 94 / 0.12);
+  --color-rose-200: rgb(244 63 94 / 0.35);
+  --color-rose-600: #f43f5e;
+  --color-rose-700: #fb7185;
+  --color-emerald-600: #34d399;
+
+  --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.3);
+  --shadow-card: 0 1px 2px 0 rgb(0 0 0 / 0.3);
+  --shadow-pop: 0 12px 32px -8px rgb(0 0 0 / 0.6), 0 4px 10px -4px rgb(0 0 0 / 0.4);
+}
+
+.dark dialog::backdrop {
+  background-color: rgb(0 0 0 / 0.55);
+}
+
+.dark input[type='date']::-webkit-calendar-picker-indicator {
+  filter: invert(1);
 }

@@ -16,6 +16,7 @@ import { formatLongDate, formatWeekday } from '../lib/dates'
 import { lastDay } from '../lib/lastDay'
 import { cn, Kbd } from './ui'
 import Logo from './Logo'
+import ThemeToggle from './ThemeToggle'
 
 /** Which sidebar entry is current: a section, or a project id. */
 export type NavActive = 'day' | 'approval' | 'projects' | 'notes' | 'search' | 'stats' | number
@@ -108,13 +109,22 @@ export default function Layout({ active, dayKey, calendarHref = '/', children }:
           </div>
         </nav>
 
-        <div className="border-t border-zinc-200/70 px-5 py-3 text-xs text-zinc-400">
-          <span className="font-medium text-zinc-600">{formatLongDate(now)}</span>
-          <span className="capitalize"> · {formatWeekday(now)}</span>
+        <div className="border-t border-zinc-200/70 p-3">
+          <ThemeToggle />
         </div>
       </aside>
 
-      <main className="min-w-0 flex-1 overflow-y-auto bg-white">{children}</main>
+      <main className="relative min-w-0 flex-1 overflow-y-auto bg-white">
+        {/* today's date, top right; page headers start below it */}
+        <div className="absolute top-3.5 right-5 flex items-center gap-1.5 text-xs text-zinc-400">
+          <CalendarDays className="size-3.5" />
+          Bugün:
+          <span className="font-medium text-zinc-600">
+            {formatLongDate(now)}, <span className="capitalize">{formatWeekday(now)}</span>
+          </span>
+        </div>
+        {children}
+      </main>
     </div>
   )
 }

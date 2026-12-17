@@ -99,7 +99,7 @@ function ProjectCard({ project: p }: { project: Project }) {
     >
       <div className="flex items-center gap-2.5">
         <span
-          className="flex size-8 items-center justify-center rounded-lg text-sm font-semibold text-white"
+          className="flex size-8 items-center justify-center rounded-lg text-sm font-semibold text-on-color"
           style={{ backgroundColor: p.color }}
           aria-hidden
         >

@@ -116,7 +116,7 @@ function ProjectForm({ onClose, project, onCreated }: Props) {
               aria-label={`Renk ${c}`}
               aria-pressed={color === c}
             >
-              {color === c && <Check className="size-3.5 text-white" strokeWidth={3} />}
+              {color === c && <Check className="size-3.5 text-on-color" strokeWidth={3} />}
             </button>
           ))}
         </div>

@@ -78,7 +78,8 @@ type TaskFilter struct {
 	Status    *string
 }
 
-// ListTasks returns matching tasks: dated ones by day, then undated, each in creation order.
+// ListTasks returns matching tasks: dated ones by day, then undated; within a day by sort_order
+// (newest first unless reordered).
 func (s *Store) ListTasks(ctx context.Context, f TaskFilter) ([]Task, error) {
 	var where []string
 	var args []any
@@ -151,7 +152,7 @@ func (s *Store) CreateTask(ctx context.Context, in NewTask) (Task, error) {
 	res, err := s.db.ExecContext(ctx, `
 		INSERT INTO tasks (project_id, title, description, status, priority, plan_date, sort_order,
 		                   approved_at, completed_at, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, (`+nextSortOrder+`), ?, ?, ?, ?)`,
+		VALUES (?, ?, ?, ?, ?, ?, (`+firstSortOrder+`), ?, ?, ?, ?)`,
 		t.ProjectID, t.Title, t.Description, t.Status, t.Priority, t.PlanDate, t.PlanDate,
 		t.ApprovedAt, t.CompletedAt, now, now)
 	if err != nil {
@@ -197,7 +198,7 @@ func (s *Store) UpdateTask(ctx context.Context, id int64, p TaskPatch) (Task, er
 
 	_, err = s.db.ExecContext(ctx, `
 		UPDATE tasks SET project_id = ?, title = ?, description = ?, status = ?, priority = ?, plan_date = ?,
-		       sort_order = CASE WHEN ? THEN (`+nextSortOrder+`) ELSE sort_order END,
+		       sort_order = CASE WHEN ? THEN (`+firstSortOrder+`) ELSE sort_order END,
 		       approved_at = ?, completed_at = ?, updated_at = ?
 		WHERE id = ?`,
 		t.ProjectID, t.Title, t.Description, t.Status, t.Priority, t.PlanDate,
@@ -209,8 +210,9 @@ func (s *Store) UpdateTask(ctx context.Context, id int64, p TaskPatch) (Task, er
 	return s.GetTask(ctx, id)
 }
 
-// nextSortOrder puts a task at the end of its day (one bound parameter: plan_date, may be NULL).
-const nextSortOrder = `SELECT COALESCE(MAX(sort_order), 0) + 1 FROM tasks WHERE plan_date IS ?`
+// firstSortOrder puts a task at the top of its day, so a day lists its newest task first
+// (one bound parameter: plan_date, may be NULL).
+const firstSortOrder = `SELECT COALESCE(MIN(sort_order), 1) - 1 FROM tasks WHERE plan_date IS ?`
 
 func sameDate(a, b *string) bool {
 	if a == nil || b == nil {
