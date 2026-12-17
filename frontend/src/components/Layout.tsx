@@ -12,7 +12,8 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useDraftTasks, useProjects } from '../lib/hooks'
-import { formatLongDate, formatWeekday, todayKey } from '../lib/dates'
+import { formatLongDate, formatWeekday } from '../lib/dates'
+import { lastDay } from '../lib/lastDay'
 import { cn, Kbd } from './ui'
 import Logo from './Logo'
 
@@ -64,7 +65,7 @@ export default function Layout({ active, dayKey, calendarHref = '/', children }:
             <NavItem to={calendarHref} icon={CalendarDays}>
               Takvim
             </NavItem>
-            <NavItem to={`/gun/${dayKey ?? todayKey()}`} icon={ListTodo} active={active === 'day'}>
+            <NavItem to={`/gun/${dayKey ?? lastDay()}`} icon={ListTodo} active={active === 'day'}>
               Günün planı
             </NavItem>
             <NavItem to="/onay" icon={Inbox} active={active === 'approval'} count={drafts?.length} highlightCount>

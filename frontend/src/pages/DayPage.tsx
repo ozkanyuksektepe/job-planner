@@ -16,6 +16,7 @@ import {
   toMonthKey,
   todayKey,
 } from '../lib/dates'
+import { rememberDay } from '../lib/lastDay'
 
 export default function DayPage() {
   const { date } = useParams()
@@ -39,6 +40,12 @@ export default function DayPage() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
+
+  // Remember this day so "Günün planı" in the menu comes back to it from other pages.
+  const validKey = day ? toKey(day) : null
+  useEffect(() => {
+    if (validKey) rememberDay(validKey)
+  }, [validKey])
 
   if (!day) return <Navigate to="/" replace />
 
