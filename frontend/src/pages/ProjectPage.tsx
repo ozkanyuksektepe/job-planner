@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Archive, ArchiveRestore, ListTodo, Pencil, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, ChevronRight, ListTodo, Pencil, Trash2 } from 'lucide-react'
 import Layout from '../components/Layout'
 import { ConfirmModal } from '../components/Modal'
 import Progress from '../components/Progress'
 import ProjectDialog from '../components/ProjectDialog'
 import QuickAdd from '../components/QuickAdd'
 import TaskSection from '../components/TaskSection'
+import { Button, EmptyState, IconButton, Page, PageHeader, Spinner } from '../components/ui'
 import { useDeleteProject, useProject, useTasks, useUpdateProject } from '../lib/hooks'
 import { isClosed } from '../lib/tasks'
 
@@ -26,18 +27,23 @@ export default function ProjectPage() {
   if (!project) {
     return (
       <Layout active="projects">
-        <div className="px-10 py-16 text-center text-sm text-slate-500">
+        <Page>
           {isPending ? (
-            'Yükleniyor…'
+            <Spinner />
           ) : (
-            <>
-              Proje bulunamadı.{' '}
-              <Link to="/projeler" className="text-indigo-600 hover:underline">
-                Projelere dön
-              </Link>
-            </>
+            <EmptyState
+              icon={ListTodo}
+              title="Proje bulunamadı"
+              action={
+                <Link to="/projeler" className="text-sm font-medium text-zinc-900 underline underline-offset-4">
+                  Projelere dön
+                </Link>
+              }
+            >
+              Silinmiş ya da hiç var olmamış olabilir.
+            </EmptyState>
           )}
-        </div>
+        </Page>
       </Layout>
     )
   }
@@ -47,63 +53,69 @@ export default function ProjectPage() {
   const active = list.filter((t) => t.status === 'approved' || t.status === 'in_progress')
   const closed = list.filter((t) => isClosed(t.status))
 
-  const btn =
-    'inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-600 shadow-sm hover:bg-slate-50'
-
   return (
     <Layout active={project.archived ? 'projects' : project.id}>
-      <div className="mx-auto max-w-3xl px-6 py-8 sm:px-10">
-        <header className="mb-6">
-          <div className="flex flex-wrap items-start gap-4">
-            <div className="mr-auto min-w-0">
-              <Link to="/projeler" className="text-sm font-medium text-slate-500 hover:text-slate-700">
+      <Page>
+        <PageHeader
+          eyebrow={
+            <span className="flex items-center gap-1">
+              <Link to="/projeler" className="hover:text-zinc-900">
                 Projeler
               </Link>
-              <h1 className="mt-1 flex items-center gap-2.5 text-3xl font-semibold tracking-tight text-slate-900">
-                <span className="size-3.5 shrink-0 rounded-full" style={{ backgroundColor: project.color }} />
-                <span className="break-words">{project.name}</span>
-                {project.archived && (
-                  <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-600">
-                    Arşivde
-                  </span>
-                )}
-              </h1>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button onClick={() => setEditing(true)} className={btn}>
-                <Pencil className="size-4" />
-                Düzenle
-              </button>
-              <button
-                onClick={() => update.mutate({ id: project.id, patch: { archived: !project.archived } })}
-                className={btn}
+              {project.archived && (
+                <>
+                  <ChevronRight className="size-3.5 text-zinc-300" />
+                  <span className="text-zinc-400">Arşiv</span>
+                </>
+              )}
+            </span>
+          }
+          title={
+            <span className="flex items-center gap-3">
+              <span
+                className="flex size-8 shrink-0 items-center justify-center rounded-lg text-sm font-semibold text-white"
+                style={{ backgroundColor: project.color }}
+                aria-hidden
               >
-                {project.archived ? <ArchiveRestore className="size-4" /> : <Archive className="size-4" />}
+                {project.name.trim().charAt(0).toLocaleUpperCase('tr')}
+              </span>
+              <span className="min-w-0 break-words">{project.name}</span>
+            </span>
+          }
+          description={
+            project.description ? <span className="whitespace-pre-line">{project.description}</span> : undefined
+          }
+          actions={
+            <>
+              <Button icon={Pencil} onClick={() => setEditing(true)}>
+                Düzenle
+              </Button>
+              <Button
+                icon={project.archived ? ArchiveRestore : Archive}
+                onClick={() => update.mutate({ id: project.id, patch: { archived: !project.archived } })}
+              >
                 {project.archived ? 'Arşivden çıkar' : 'Arşivle'}
-              </button>
-              <button onClick={() => setConfirmDelete(true)} className={`${btn} text-rose-600 hover:bg-rose-50`}>
-                <Trash2 className="size-4" />
-                Sil
-              </button>
-            </div>
-          </div>
-          {project.description && (
-            <p className="mt-3 whitespace-pre-line text-sm text-slate-600">{project.description}</p>
-          )}
-        </header>
+              </Button>
+              <IconButton
+                icon={Trash2}
+                label="Projeyi sil"
+                onClick={() => setConfirmDelete(true)}
+                className="hover:bg-rose-50 hover:text-rose-600"
+              />
+            </>
+          }
+        />
 
-        <div className="space-y-6">
-          <Progress tasks={list} />
-          <QuickAdd projectId={project.id} />
+        <div className="space-y-8">
+          <div className="space-y-6">
+            <Progress tasks={list} />
+            <QuickAdd projectId={project.id} />
+          </div>
 
           {tasks && list.length === 0 ? (
-            <section className="rounded-2xl border border-dashed border-slate-300 px-6 py-12 text-center">
-              <ListTodo className="mx-auto size-9 text-slate-300" />
-              <h2 className="mt-3 font-medium text-slate-700">Bu projede henüz görev yok</h2>
-              <p className="mx-auto mt-1 max-w-sm text-sm text-slate-500">
-                Görevleri yazın; tarih vermek isterseniz kutunun yanındaki tarihi seçin, yoksa tarihsiz kalır.
-              </p>
-            </section>
+            <EmptyState icon={ListTodo} title="Bu projede henüz görev yok">
+              Görevleri yazın; tarih vermek isterseniz kutunun yanındaki tarihi seçin, yoksa tarihsiz kalır.
+            </EmptyState>
           ) : (
             <>
               <TaskSection title="Onay bekleyen" tasks={drafts} context="project" expanded={expanded} onToggle={toggle} />
@@ -119,7 +131,7 @@ export default function ProjectPage() {
             </>
           )}
         </div>
-      </div>
+      </Page>
 
       <ProjectDialog open={editing} onClose={() => setEditing(false)} project={project} />
       <ConfirmModal
@@ -132,7 +144,8 @@ export default function ProjectPage() {
         title="Proje silinsin mi?"
         message={
           <>
-            <b>{project.name}</b> silinecek. Görevleri <b>silinmez</b>; projesiz olarak günlerinde kalır.
+            <b className="font-semibold text-zinc-900">{project.name}</b> silinecek. Görevleri{' '}
+            <b className="font-semibold text-zinc-900">silinmez</b>; projesiz olarak günlerinde kalır.
             {list.length > 0 && ` (${list.length} görev)`}
           </>
         }

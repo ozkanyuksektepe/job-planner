@@ -5,6 +5,7 @@ import { isClosed } from '../lib/tasks'
 import Progress from './Progress'
 import QuickAdd from './QuickAdd'
 import TaskSection from './TaskSection'
+import { EmptyState, Spinner } from './ui'
 
 export default function DayTasks({ date }: { date: string }) {
   const { data: tasks, isPending, error } = useDayTasks(date)
@@ -16,7 +17,7 @@ export default function DayTasks({ date }: { date: string }) {
   const closed = tasks?.filter((t) => isClosed(t.status)) ?? []
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {tasks && <Progress tasks={tasks} />}
       <QuickAdd date={date} />
 
@@ -28,15 +29,12 @@ export default function DayTasks({ date }: { date: string }) {
       )}
 
       {isPending ? (
-        <p className="py-8 text-center text-sm text-slate-400">Yükleniyor…</p>
+        <Spinner />
       ) : tasks && tasks.length === 0 ? (
-        <section className="rounded-2xl border border-dashed border-slate-300 px-6 py-12 text-center">
-          <ListTodo className="mx-auto size-9 text-slate-300" />
-          <h2 className="mt-3 font-medium text-slate-700">Bu gün için görev yok</h2>
-          <p className="mx-auto mt-1 max-w-sm text-sm text-slate-500">
-            Yukarıdan ilk görevi ekleyin. Yeni görevler <b>Taslak</b> olarak başlar; onaylayıp takibe alırsınız.
-          </p>
-        </section>
+        <EmptyState icon={ListTodo} title="Bu gün için görev yok">
+          Yukarıdan ilk görevi ekleyin. Yeni görevler <b className="font-medium text-zinc-700">Taslak</b> olarak
+          başlar; onaylayıp takibe alırsınız.
+        </EmptyState>
       ) : (
         <>
           <TaskSection

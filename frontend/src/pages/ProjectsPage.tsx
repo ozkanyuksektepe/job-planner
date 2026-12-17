@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { ChevronRight, FolderKanban, Plus } from 'lucide-react'
 import Layout from '../components/Layout'
 import ProjectDialog from '../components/ProjectDialog'
+import { Button, cn, EmptyState, Page, PageHeader, ProgressBar, Spinner } from '../components/ui'
 import { useProjects } from '../lib/hooks'
 import type { Project } from '../lib/api'
 
@@ -17,58 +18,58 @@ export default function ProjectsPage() {
 
   return (
     <Layout active="projects">
-      <div className="mx-auto max-w-5xl px-6 py-8 sm:px-10">
-        <header className="mb-6 flex flex-wrap items-end gap-4">
-          <div className="mr-auto">
-            <h1 className="text-3xl font-semibold tracking-tight text-slate-900">Projeler</h1>
-            <p className="mt-1 text-sm text-slate-500">Her projenin görevlerini ve ilerlemesini buradan takip edin.</p>
-          </div>
-          <button
-            onClick={() => setCreating(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white shadow-sm hover:bg-indigo-700"
-          >
-            <Plus className="size-4" />
-            Yeni proje
-          </button>
-        </header>
+      <Page wide>
+        <PageHeader
+          title="Projeler"
+          description="Her projenin görevlerini ve ilerlemesini buradan takip edin."
+          actions={
+            <Button variant="primary" icon={Plus} onClick={() => setCreating(true)}>
+              Yeni proje
+            </Button>
+          }
+        />
 
         {isPending ? (
-          <p className="py-8 text-center text-sm text-slate-400">Yükleniyor…</p>
+          <Spinner />
         ) : projects?.length === 0 ? (
-          <section className="rounded-2xl border border-dashed border-slate-300 px-6 py-14 text-center">
-            <FolderKanban className="mx-auto size-10 text-slate-300" />
-            <h2 className="mt-3 font-medium text-slate-700">Henüz proje yok</h2>
-            <p className="mx-auto mt-1 max-w-sm text-sm text-slate-500">
-              Bir proje oluşturun, görevlerini yazın, onaylayın ve ilerlemesini takip edin.
-            </p>
-            <button
-              onClick={() => setCreating(true)}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700"
-            >
-              <Plus className="size-4" />
-              İlk projeyi oluştur
-            </button>
-          </section>
+          <EmptyState
+            icon={FolderKanban}
+            title="Henüz proje yok"
+            action={
+              <Button variant="primary" icon={Plus} onClick={() => setCreating(true)}>
+                İlk projeyi oluştur
+              </Button>
+            }
+          >
+            Bir proje oluşturun, görevlerini yazın, onaylayın ve ilerlemesini takip edin.
+          </EmptyState>
         ) : (
           <>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {active.map((p) => (
                 <ProjectCard key={p.id} project={p} />
               ))}
+              <button
+                onClick={() => setCreating(true)}
+                className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-200 text-sm font-medium text-zinc-400 transition-colors hover:border-zinc-300 hover:bg-zinc-50 hover:text-zinc-600"
+              >
+                <Plus className="size-5" />
+                Yeni proje
+              </button>
             </div>
 
             {archived.length > 0 && (
-              <section className="mt-8">
+              <section className="mt-10">
                 <button
                   onClick={() => setShowArchived((v) => !v)}
-                  className="mb-3 flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-slate-400 hover:text-slate-600"
+                  className="mb-3 flex items-center gap-1.5 px-1 text-[11px] font-semibold tracking-wider text-zinc-400 uppercase hover:text-zinc-600"
                   aria-expanded={showArchived}
                 >
-                  <ChevronRight className={`size-4 transition-transform ${showArchived ? 'rotate-90' : ''}`} />
-                  Arşiv ({archived.length})
+                  <ChevronRight className={cn('-ml-1 size-3.5 transition-transform', showArchived && 'rotate-90')} />
+                  Arşiv <span className="font-medium text-zinc-300">{archived.length}</span>
                 </button>
                 {showArchived && (
-                  <div className="grid gap-4 opacity-75 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="grid gap-4 opacity-70 sm:grid-cols-2 lg:grid-cols-3">
                     {archived.map((p) => (
                       <ProjectCard key={p.id} project={p} />
                     ))}
@@ -78,7 +79,7 @@ export default function ProjectsPage() {
             )}
           </>
         )}
-      </div>
+      </Page>
 
       <ProjectDialog
         open={creating}
@@ -94,28 +95,45 @@ function ProjectCard({ project: p }: { project: Project }) {
   return (
     <Link
       to={`/projeler/${p.id}`}
-      className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+      className="group flex min-h-40 flex-col rounded-xl border border-zinc-200/80 bg-white p-5 shadow-card transition hover:border-zinc-300 hover:shadow-pop"
     >
-      <div className="h-1.5" style={{ backgroundColor: p.color }} />
-      <div className="flex flex-1 flex-col p-4">
-        <h2 className="font-semibold text-slate-900 group-hover:text-indigo-700">{p.name}</h2>
-        {p.description && <p className="mt-1 line-clamp-2 text-sm text-slate-500">{p.description}</p>}
+      <div className="flex items-center gap-2.5">
+        <span
+          className="flex size-8 items-center justify-center rounded-lg text-sm font-semibold text-white"
+          style={{ backgroundColor: p.color }}
+          aria-hidden
+        >
+          {p.name.trim().charAt(0).toLocaleUpperCase('tr')}
+        </span>
+        <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold text-zinc-900">{p.name}</h2>
+      </div>
+      {p.description && <p className="mt-3 line-clamp-2 text-[13px] leading-relaxed text-zinc-500">{p.description}</p>}
 
-        <div className="mt-auto pt-4">
-          <div className="mb-1.5 flex items-center justify-between text-xs text-slate-500">
-            <span>
-              {p.stats.done} / {p.stats.total} tamamlandı
+      <div className="mt-auto pt-5">
+        <div className="mb-2 flex items-center justify-between text-xs">
+          <span className="text-zinc-500">
+            <span className="font-semibold text-zinc-900 tabular-nums">
+              {p.stats.done}/{p.stats.total}
+            </span>{' '}
+            tamamlandı
+          </span>
+          <span className="text-zinc-400 tabular-nums">%{pct}</span>
+        </div>
+        <ProgressBar value={pct} color={p.color} />
+        <div className="mt-3 flex gap-4 text-xs text-zinc-500">
+          {p.stats.draft > 0 && (
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-1.5 rounded-full bg-amber-400" />
+              {p.stats.draft} onay bekliyor
             </span>
-            <span>%{pct}</span>
-          </div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
-            <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: p.color }} />
-          </div>
-          <div className="mt-2 flex gap-3 text-xs">
-            {p.stats.draft > 0 && <span className="text-amber-700">{p.stats.draft} onay bekliyor</span>}
-            {p.stats.open > 0 && <span className="text-indigo-700">{p.stats.open} aktif</span>}
-            {p.stats.total === 0 && <span className="text-slate-400">Henüz görev yok</span>}
-          </div>
+          )}
+          {p.stats.open > 0 && (
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-1.5 rounded-full bg-indigo-500" />
+              {p.stats.open} aktif
+            </span>
+          )}
+          {p.stats.total === 0 && <span className="text-zinc-400">Henüz görev yok</span>}
         </div>
       </div>
     </Link>

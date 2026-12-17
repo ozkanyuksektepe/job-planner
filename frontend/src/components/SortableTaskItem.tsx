@@ -29,7 +29,7 @@ export default function SortableTaskItem(props: Props) {
             ref={setActivatorNodeRef}
             {...attributes}
             {...listeners}
-            className="-ml-1 mt-0.5 cursor-grab touch-none rounded p-0.5 text-slate-300 opacity-0 group-hover/task:opacity-100 hover:text-slate-500 focus-visible:opacity-100 active:cursor-grabbing"
+            className="absolute top-3 left-1.5 cursor-grab touch-none rounded p-0.5 text-zinc-300 opacity-0 group-hover/task:opacity-100 hover:text-zinc-500 focus-visible:opacity-100 active:cursor-grabbing"
             aria-label="Sürükleyerek sırala"
             title="Sürükleyerek sırala"
           >

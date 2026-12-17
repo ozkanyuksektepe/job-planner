@@ -6,17 +6,10 @@ import { snippet } from '../lib/search'
 import Highlight from './Highlight'
 import { useDeleteTask, useProjects, useUpdateTask } from '../lib/hooks'
 import { addDays, formatShortDate, parseKey, toKey, todayKey } from '../lib/dates'
-import {
-  NEXT_STEP,
-  PRIORITY_COLOR,
-  PRIORITY_LABEL,
-  STATUS_BADGE,
-  STATUS_LABEL,
-  STATUS_ORDER,
-  isClosed,
-} from '../lib/tasks'
+import { NEXT_STEP, PRIORITY_COLOR, PRIORITY_LABEL, STATUS_DOT, STATUS_LABEL, STATUS_ORDER, isClosed } from '../lib/tasks'
+import { Button, cn, fieldClass, labelClass, textareaClass } from './ui'
 
-/** Where the list is shown; decides which chips are redundant. */
+/** Where the list is shown; decides which details are redundant. */
 export type TaskContext = 'day' | 'project' | 'approval' | 'search'
 
 type Props = {
@@ -24,9 +17,9 @@ type Props = {
   context: TaskContext
   expanded: boolean
   onToggle: () => void
-  /** Set by SortableTaskItem when the list can be reordered by dragging. */
   /** Search terms to highlight in the title and description. */
   highlight?: string[]
+  /** Set by SortableTaskItem when the list can be reordered by dragging. */
   sortable?: {
     ref: (el: HTMLElement | null) => void
     style: CSSProperties
@@ -51,103 +44,118 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
     <li
       ref={sortable?.ref}
       style={sortable?.style}
-      className={`group/task relative rounded-xl border bg-white shadow-sm transition-shadow ${
-        expanded ? 'border-indigo-200 shadow-md ring-1 ring-indigo-100' : 'border-slate-200 hover:shadow'
-      } ${sortable?.dragging ? 'z-10 shadow-lg ring-2 ring-indigo-200' : ''}`}
+      className={cn(
+        // rows round their own corners so the card needs no overflow clipping (dragged rows can lift out)
+        'group/task relative transition-colors first:rounded-t-xl last:rounded-b-xl',
+        expanded ? 'bg-zinc-50/70' : 'bg-white hover:bg-zinc-50/80',
+        sortable?.dragging && 'z-10 rounded-xl shadow-pop ring-1 ring-zinc-200',
+      )}
     >
-      <div className="flex items-start gap-3 px-3 py-2.5">
+      <div className={cn('flex items-start gap-3 py-3 pr-3', sortable ? 'pl-7' : 'pl-4')}>
         {sortable?.handle}
+
         <button
           onClick={() => save({ status: task.status === 'done' ? 'approved' : 'done' })}
-          className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
+          className={cn(
+            'mt-px flex size-[18px] shrink-0 items-center justify-center rounded-full border-[1.5px] transition-colors',
             task.status === 'done'
               ? 'border-emerald-500 bg-emerald-500 text-white'
               : task.status === 'cancelled'
-                ? 'border-slate-300 bg-slate-100 text-slate-400'
-                : 'border-slate-300 text-transparent hover:border-emerald-400 hover:text-emerald-400'
-          }`}
+                ? 'border-zinc-200 bg-zinc-100 text-zinc-400'
+                : 'border-zinc-300 text-transparent hover:border-emerald-500 hover:text-emerald-500',
+          )}
           aria-label={task.status === 'done' ? 'Tamamlanmadı olarak işaretle' : 'Tamamlandı olarak işaretle'}
           title={task.status === 'done' ? 'Geri al' : 'Tamamla'}
         >
-          {task.status === 'cancelled' ? <X className="size-3" strokeWidth={3} /> : <Check className="size-3" strokeWidth={3} />}
+          {task.status === 'cancelled' ? (
+            <X className="size-2.5" strokeWidth={3.5} />
+          ) : (
+            <Check className="size-2.5" strokeWidth={3.5} />
+          )}
         </button>
 
-        <div className="min-w-0 flex-1">
-          <button onClick={onToggle} className="block w-full text-left" aria-expanded={expanded}>
-            <span
-              className={`block text-sm font-medium break-words ${
-                closed ? 'text-slate-400 line-through decoration-slate-300' : 'text-slate-800'
-              }`}
-            >
-              {task.priority > 0 && (
-                <Flag
-                  className={`mr-1.5 -mt-0.5 inline size-3.5 fill-current ${PRIORITY_COLOR[task.priority]}`}
-                  aria-label={`Öncelik: ${PRIORITY_LABEL[task.priority]}`}
-                />
-              )}
-              {highlight ? <Highlight text={task.title} terms={highlight} /> : task.title}
-            </span>
-            {task.description && !expanded && (
-              <span className="mt-0.5 block truncate text-xs text-slate-500">
-                {highlight ? (
-                  <Highlight text={snippet(task.description, highlight, 60)} terms={highlight} />
-                ) : (
-                  task.description
-                )}
-              </span>
+        <button onClick={onToggle} className="min-w-0 flex-1 text-left" aria-expanded={expanded}>
+          <span
+            className={cn(
+              'block text-sm leading-5 break-words',
+              closed ? 'text-zinc-400 line-through decoration-zinc-300' : 'text-zinc-900',
             )}
-          </button>
+          >
+            {highlight ? <Highlight text={task.title} terms={highlight} /> : task.title}
+          </span>
+          {task.description && !expanded && (
+            <span className="mt-0.5 block truncate text-[13px] text-zinc-500">
+              {highlight ? (
+                <Highlight text={snippet(task.description, highlight, 60)} terms={highlight} />
+              ) : (
+                task.description
+              )}
+            </span>
+          )}
 
-          {(showDate || showProject) && (
-            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+          {(task.priority > 0 || showDate || showProject) && (
+            <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500">
+              {task.priority > 0 && (
+                <span className="inline-flex items-center gap-1">
+                  <Flag className={cn('size-3 fill-current', PRIORITY_COLOR[task.priority])} />
+                  {PRIORITY_LABEL[task.priority]}
+                </span>
+              )}
               {showDate &&
                 (task.plan_date ? (
                   <Link
                     to={`/gun/${task.plan_date}`}
-                    className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 hover:underline ${
-                      overdue ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600'
-                    }`}
+                    onClick={(e) => e.stopPropagation()}
+                    className={cn(
+                      'inline-flex items-center gap-1 hover:text-zinc-900 hover:underline',
+                      overdue && 'font-medium text-rose-600',
+                    )}
                     title={overdue ? 'Tarihi geçmiş' : 'Güne git'}
                   >
                     <CalendarDays className="size-3" />
                     {formatShortDate(parseKey(task.plan_date)!)}
                   </Link>
                 ) : (
-                  <span className="rounded bg-slate-50 px-1.5 py-0.5 text-slate-400">Tarihsiz</span>
+                  <span className="inline-flex items-center gap-1 text-zinc-400">
+                    <CalendarDays className="size-3" />
+                    Tarihsiz
+                  </span>
                 ))}
               {showProject && (
                 <Link
                   to={`/projeler/${project.id}`}
-                  className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-slate-600 hover:underline"
+                  onClick={(e) => e.stopPropagation()}
+                  className="inline-flex items-center gap-1.5 hover:text-zinc-900 hover:underline"
                 >
                   <span className="size-2 rounded-full" style={{ backgroundColor: project.color }} />
                   {project.name}
                 </Link>
               )}
-            </div>
+            </span>
           )}
-        </div>
+        </button>
 
-        <div className="flex shrink-0 items-center gap-1.5">
-          <span
-            className={`rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${STATUS_BADGE[task.status]}`}
-          >
-            {STATUS_LABEL[task.status]}
-          </span>
+        <div className="flex shrink-0 items-center gap-1">
           {next && (
-            <button
+            <Button
+              size="sm"
+              variant="secondary"
               onClick={() => save({ status: next.to })}
-              className="rounded-md border border-slate-200 px-2 py-0.5 text-xs font-medium text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
+              className="opacity-0 group-hover/task:opacity-100 focus-visible:opacity-100"
             >
               {next.label}
-            </button>
+            </Button>
           )}
+          <span className="hidden w-[7.5rem] items-center justify-end gap-1.5 text-xs text-zinc-500 sm:flex">
+            <span className={cn('size-1.5 rounded-full', STATUS_DOT[task.status])} />
+            {STATUS_LABEL[task.status]}
+          </span>
           <button
             onClick={onToggle}
-            className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+            className="rounded-md p-1 text-zinc-300 hover:bg-zinc-100 hover:text-zinc-600"
             aria-label={expanded ? 'Kapat' : 'Düzenle'}
           >
-            <ChevronDown className={`size-4 transition-transform ${expanded ? 'rotate-180' : ''}`} />
+            <ChevronDown className={cn('size-4 transition-transform', expanded && 'rotate-180')} />
           </button>
         </div>
       </div>
@@ -197,13 +205,9 @@ function TaskEditor({ task, save, onClose }: { task: Task; save: (p: TaskPatch) 
         ? { to: toKey(addDays(parseKey(today)!, 1)), label: 'Yarına taşı' }
         : { to: toKey(addDays(parseKey(task.plan_date)!, 1)), label: 'Sonraki güne taşı' }
 
-  const label = 'mb-1 block text-xs font-medium text-slate-500'
-  const field =
-    'w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-800 outline-none focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100'
-
   return (
     <div
-      className="space-y-3 border-t border-slate-100 px-4 pt-3 pb-4"
+      className="space-y-4 pr-4 pb-4 pl-[46px]"
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
           e.stopPropagation()
@@ -212,46 +216,47 @@ function TaskEditor({ task, save, onClose }: { task: Task; save: (p: TaskPatch) 
         }
       }}
     >
-      <div>
-        <label className={label} htmlFor={`title-${task.id}`}>
-          Başlık
-        </label>
-        <input
-          id={`title-${task.id}`}
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          onBlur={commitTitle}
-          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-          maxLength={500}
-          className={field}
-        />
-      </div>
-
-      <div>
-        <label className={label} htmlFor={`desc-${task.id}`}>
-          Açıklama
-        </label>
-        <textarea
-          id={`desc-${task.id}`}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          onBlur={commitDescription}
-          rows={3}
-          placeholder="Detaylar, notlar…"
-          className={`${field} resize-y`}
-        />
-      </div>
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3">
         <div>
-          <label className={label} htmlFor={`status-${task.id}`}>
+          <label className={labelClass} htmlFor={`title-${task.id}`}>
+            Başlık
+          </label>
+          <input
+            id={`title-${task.id}`}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            onBlur={commitTitle}
+            onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+            maxLength={500}
+            className={fieldClass}
+          />
+        </div>
+        <div>
+          <label className={labelClass} htmlFor={`desc-${task.id}`}>
+            Açıklama
+          </label>
+          <textarea
+            id={`desc-${task.id}`}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            onBlur={commitDescription}
+            rows={3}
+            placeholder="Detaylar, notlar…"
+            className={textareaClass}
+          />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div>
+          <label className={labelClass} htmlFor={`status-${task.id}`}>
             Durum
           </label>
           <select
             id={`status-${task.id}`}
             value={task.status}
             onChange={(e) => save({ status: e.target.value as TaskStatus })}
-            className={field}
+            className={fieldClass}
           >
             {STATUS_ORDER.map((s) => (
               <option key={s} value={s}>
@@ -261,14 +266,14 @@ function TaskEditor({ task, save, onClose }: { task: Task; save: (p: TaskPatch) 
           </select>
         </div>
         <div>
-          <label className={label} htmlFor={`prio-${task.id}`}>
+          <label className={labelClass} htmlFor={`prio-${task.id}`}>
             Öncelik
           </label>
           <select
             id={`prio-${task.id}`}
             value={task.priority}
             onChange={(e) => save({ priority: Number(e.target.value) })}
-            className={field}
+            className={fieldClass}
           >
             {PRIORITY_LABEL.map((l, i) => (
               <option key={l} value={i}>
@@ -278,14 +283,14 @@ function TaskEditor({ task, save, onClose }: { task: Task; save: (p: TaskPatch) 
           </select>
         </div>
         <div>
-          <label className={label} htmlFor={`project-${task.id}`}>
+          <label className={labelClass} htmlFor={`project-${task.id}`}>
             Proje
           </label>
           <select
             id={`project-${task.id}`}
             value={task.project_id ?? ''}
             onChange={(e) => save({ project_id: e.target.value ? Number(e.target.value) : null })}
-            className={field}
+            className={fieldClass}
           >
             <option value="">Projesiz</option>
             {projectOptions.map((p) => (
@@ -297,85 +302,68 @@ function TaskEditor({ task, save, onClose }: { task: Task; save: (p: TaskPatch) 
           </select>
         </div>
         <div>
-          <label className={label} htmlFor={`date-${task.id}`}>
+          <label className={labelClass} htmlFor={`date-${task.id}`}>
             Tarih
           </label>
-          <div className="flex items-center gap-1">
+          <div className="relative">
             <input
               id={`date-${task.id}`}
               type="date"
               value={task.plan_date ?? ''}
               onChange={(e) => parseKey(e.target.value) && save({ plan_date: e.target.value })}
-              className={field}
+              className={cn(fieldClass, task.plan_date && 'pr-8')}
             />
             {task.plan_date && (
               <button
                 onClick={() => save({ plan_date: null })}
-                className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
                 title="Tarihi kaldır"
                 aria-label="Tarihi kaldır"
               >
-                <X className="size-4" />
+                <X className="size-3.5" />
               </button>
             )}
           </div>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 pt-1">
-        <button
-          onClick={() => save({ plan_date: move.to })}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
-        >
-          <CalendarArrowUp className="size-3.5" />
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" icon={CalendarArrowUp} onClick={() => save({ plan_date: move.to })}>
           {move.label}
-        </button>
+        </Button>
         {task.status !== 'cancelled' && (
-          <button
-            onClick={() => save({ status: 'cancelled' })}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
-          >
-            <X className="size-3.5" />
+          <Button size="sm" icon={X} onClick={() => save({ status: 'cancelled' })}>
             İptal et
-          </button>
+          </Button>
         )}
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex items-center gap-1.5">
           {confirmDelete ? (
             <>
-              <span className="text-xs text-slate-500">Silinsin mi?</span>
-              <button
+              <span className="mr-1 text-xs text-zinc-500">Silinsin mi?</span>
+              <Button
+                size="sm"
+                variant="danger"
+                autoFocus
                 onClick={() => {
                   lastSaved.current = description // nothing to save for a deleted task
                   del.mutate(task.id)
                 }}
-                className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-rose-700"
-                autoFocus
               >
                 Evet, sil
-              </button>
-              <button
-                onClick={() => setConfirmDelete(false)}
-                className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100"
-              >
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(false)}>
                 Vazgeç
-              </button>
+              </Button>
             </>
           ) : (
-            <button
-              onClick={() => setConfirmDelete(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50"
-            >
-              <Trash2 className="size-3.5" />
+            <Button size="sm" variant="danger-ghost" icon={Trash2} onClick={() => setConfirmDelete(true)}>
               Sil
-            </button>
+            </Button>
           )}
-          <button
-            onClick={onClose}
-            className="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200"
-          >
+          <Button size="sm" variant="primary" onClick={onClose}>
             Kapat
-          </button>
+          </Button>
         </div>
       </div>
     </div>

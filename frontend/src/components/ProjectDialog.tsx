@@ -3,6 +3,7 @@ import { Check } from 'lucide-react'
 import type { Project } from '../lib/api'
 import { useCreateProject, useUpdateProject } from '../lib/hooks'
 import Modal from './Modal'
+import { Button, cn, fieldClass, labelClass, textareaClass } from './ui'
 
 export const PROJECT_COLORS = [
   '#6366f1', // indigo
@@ -12,7 +13,7 @@ export const PROJECT_COLORS = [
   '#ef4444', // red
   '#ec4899', // pink
   '#8b5cf6', // violet
-  '#64748b', // slate
+  '#71717a', // zinc
 ]
 
 type Props = {
@@ -25,7 +26,12 @@ type Props = {
 
 export default function ProjectDialog(props: Props) {
   return (
-    <Modal open={props.open} onClose={props.onClose} title={props.project ? 'Projeyi düzenle' : 'Yeni proje'}>
+    <Modal
+      open={props.open}
+      onClose={props.onClose}
+      title={props.project ? 'Projeyi düzenle' : 'Yeni proje'}
+      description={props.project ? undefined : 'Görevlerinizi bir proje altında toplayın ve ilerlemesini izleyin.'}
+    >
       {/* Remounted on every open so the form starts from the current values. */}
       <ProjectForm {...props} />
     </Modal>
@@ -58,19 +64,16 @@ function ProjectForm({ onClose, project, onCreated }: Props) {
     }
   }
 
-  const field =
-    'w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 outline-none focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100'
-
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault()
         submit()
       }}
-      className="space-y-4"
+      className="space-y-5"
     >
       <div>
-        <label htmlFor="project-name" className="mb-1 block text-xs font-medium text-slate-500">
+        <label htmlFor="project-name" className={labelClass}>
           Ad
         </label>
         <input
@@ -81,12 +84,12 @@ function ProjectForm({ onClose, project, onCreated }: Props) {
           autoFocus
           autoComplete="off"
           placeholder="Örn. Web sitesi yenileme"
-          className={field}
+          className={fieldClass}
         />
       </div>
       <div>
-        <label htmlFor="project-desc" className="mb-1 block text-xs font-medium text-slate-500">
-          Açıklama
+        <label htmlFor="project-desc" className={labelClass}>
+          Açıklama <span className="font-normal text-zinc-400">(isteğe bağlı)</span>
         </label>
         <textarea
           id="project-desc"
@@ -94,25 +97,26 @@ function ProjectForm({ onClose, project, onCreated }: Props) {
           onChange={(e) => setDescription(e.target.value)}
           rows={3}
           placeholder="Projenin amacı, kapsamı…"
-          className={`${field} resize-y`}
+          className={textareaClass}
         />
       </div>
       <fieldset>
-        <legend className="mb-1.5 block text-xs font-medium text-slate-500">Renk</legend>
+        <legend className={labelClass}>Renk</legend>
         <div className="flex flex-wrap gap-2">
           {PROJECT_COLORS.map((c) => (
             <button
               key={c}
               type="button"
               onClick={() => setColor(c)}
-              className={`flex size-8 items-center justify-center rounded-full ring-offset-2 transition ${
-                color === c ? 'ring-2 ring-slate-400' : 'hover:scale-110'
-              }`}
+              className={cn(
+                'flex size-7 items-center justify-center rounded-full ring-offset-2 transition',
+                color === c ? 'ring-2 ring-zinc-900' : 'hover:scale-110',
+              )}
               style={{ backgroundColor: c }}
               aria-label={`Renk ${c}`}
               aria-pressed={color === c}
             >
-              {color === c && <Check className="size-4 text-white" strokeWidth={3} />}
+              {color === c && <Check className="size-3.5 text-white" strokeWidth={3} />}
             </button>
           ))}
         </div>
@@ -121,20 +125,12 @@ function ProjectForm({ onClose, project, onCreated }: Props) {
       {error && <p className="text-sm text-rose-600">Kaydedilemedi: {error.message}</p>}
 
       <div className="flex justify-end gap-2 pt-1">
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100"
-        >
+        <Button variant="ghost" onClick={onClose}>
           Vazgeç
-        </button>
-        <button
-          type="submit"
-          disabled={!name.trim() || create.isPending || update.isPending}
-          className="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-40"
-        >
-          {project ? 'Kaydet' : 'Oluştur'}
-        </button>
+        </Button>
+        <Button type="submit" variant="primary" disabled={!name.trim() || create.isPending || update.isPending}>
+          {project ? 'Kaydet' : 'Projeyi oluştur'}
+        </Button>
       </div>
     </form>
   )

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useCreateTask, useProjects } from '../lib/hooks'
 import { parseKey } from '../lib/dates'
+import { Button } from './ui'
 
 export const QUICK_ADD_ID = 'quick-add'
 
@@ -11,6 +12,9 @@ type Props = {
   /** Fixed project for new tasks (project page). Omit to show a project picker instead. */
   projectId?: number
 }
+
+const pickerClass =
+  'h-7 shrink-0 cursor-pointer rounded-md border-0 bg-zinc-100 px-2 text-xs text-zinc-600 outline-none hover:bg-zinc-200/70 focus:ring-2 focus:ring-zinc-900/10'
 
 export default function QuickAdd({ date, projectId }: Props) {
   const [title, setTitle] = useState('')
@@ -36,18 +40,15 @@ export default function QuickAdd({ date, projectId }: Props) {
     )
   }
 
-  const picker =
-    'shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs text-slate-600 outline-none focus:border-indigo-300'
-
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault()
         submit()
       }}
-      className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm focus-within:border-indigo-300 focus-within:ring-2 focus-within:ring-indigo-100"
+      className="flex flex-wrap items-center gap-2 rounded-xl border border-zinc-200/80 bg-white py-2 pr-2 pl-3.5 shadow-card transition focus-within:border-zinc-300 focus-within:ring-4 focus-within:ring-zinc-900/5"
     >
-      <Plus className="size-5 shrink-0 text-slate-400" />
+      <Plus className="size-4 shrink-0 text-zinc-400" />
       <input
         id={QUICK_ADD_ID}
         value={title}
@@ -55,18 +56,19 @@ export default function QuickAdd({ date, projectId }: Props) {
         onKeyDown={(e) => {
           if (e.key === 'Escape') e.currentTarget.blur()
         }}
-        placeholder="Yeni görev ekle… (Enter)"
+        placeholder="Yeni görev ekle…"
         maxLength={500}
         autoComplete="off"
+        aria-label="Yeni görev"
         aria-invalid={create.isError || undefined}
-        className="min-w-40 flex-1 bg-transparent py-1 text-sm text-slate-800 outline-none placeholder:text-slate-400"
+        className="h-7 min-w-40 flex-1 bg-transparent text-sm text-zinc-900 outline-none placeholder:text-zinc-400"
       />
 
       {projectId === undefined && activeProjects.length > 0 && (
         <select
           value={pickedProject ?? ''}
           onChange={(e) => setPickedProject(e.target.value ? Number(e.target.value) : null)}
-          className={picker}
+          className={pickerClass}
           aria-label="Proje"
         >
           <option value="">Projesiz</option>
@@ -82,20 +84,16 @@ export default function QuickAdd({ date, projectId }: Props) {
           type="date"
           value={pickedDate}
           onChange={(e) => setPickedDate(e.target.value)}
-          className={picker}
+          className={pickerClass}
           aria-label="Tarih (boş bırakılırsa tarihsiz)"
           title="Boş bırakılırsa tarihsiz"
         />
       )}
 
-      <button
-        type="submit"
-        disabled={!title.trim()}
-        className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white shadow-sm hover:bg-indigo-700 disabled:opacity-40"
-      >
-        Ekle
-      </button>
       {create.isError && <span className="shrink-0 text-xs text-rose-600">Kaydedilemedi</span>}
+      <Button type="submit" variant="primary" size="sm" disabled={!title.trim()}>
+        Ekle
+      </Button>
     </form>
   )
 }

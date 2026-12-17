@@ -56,7 +56,9 @@ frontend/ (Vite + React 19 + TS + Tailwind v4 + TanStack Query + react-router)
                              güncelleme/silme tüm açık listelere optimistic uygulanır ve filtreye uymayan görev listeden düşer
   src/lib/tasks.ts           durum/öncelik etiketleri, renkler, NEXT_STEP akışı
   src/pages/                 CalendarPage, DayPage, ApprovalPage, ProjectsPage, ProjectPage, NotesPage, SearchPage, StatsPage
-  src/components/Layout.tsx  sol menü + içerik düzeni (DAY_NAV)
+  src/components/ui.tsx      ortak UI parçaları: cn, Button/IconButton (buttonClass), fieldClass/labelClass, Page, PageHeader,
+                             Card, EmptyState, Spinner, ProgressBar, Kbd — yeni sayfa/bileşen bunları kullanır
+  src/components/Layout.tsx  sol menü + içerik düzeni; Logo.tsx uygulama logosu
   src/components/TaskItem.tsx    görev satırı + satır içi düzenleyici; context ('day'|'project'|'approval') hangi etiketlerin gösterileceğini belirler
   src/components/TaskSection.tsx başlıklı görev listesi; QuickAdd.tsx (date/projectId verilmezse seçici gösterir); DayTasks, Progress
   src/components/Modal.tsx       native <dialog> + ConfirmModal; ProjectDialog.tsx proje oluştur/düzenle
@@ -75,6 +77,10 @@ API:
 - `GET /api/search?q=` → `{tasks, projects, notes}` (görevlerde başlık eşleşmeleri önce, en fazla 100)
 - `GET /api/stats?today=YYYY-MM-DD&days=30` → `{by_status, overdue, due_today, completed_by_day, created_in_range}`; `today` istemcinin local tarihi
 - `GET|POST /api/projects`, `GET|PATCH|DELETE /api/projects/{id}` — liste `stats {total, done, draft, open}` ile döner (iptaller sayılmaz); PATCH: `name, description, color, archived`
+
+## Tasarım dili
+
+Sade ve nötr: renkler `zinc` tonları, tek vurgu rengi `accent` (indigo, `index.css` `@theme`'de) ve az kullanılır. Birincil buton koyu (`zinc-900`). Kartlar `rounded-xl border-zinc-200/80 shadow-card`; görev listeleri tek kart içinde `divide-y` satırlar. Durumlar renkli nokta + metin (`STATUS_DOT`); bölüm başlıkları küçük, büyük harfli `zinc-400`. Yazı tipi Inter.
 
 ## Kurallar
 

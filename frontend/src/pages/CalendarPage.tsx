@@ -1,11 +1,10 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { CalendarCheck, ChevronLeft, ChevronRight, FolderKanban, Inbox, NotebookPen, ChartColumn, Search } from 'lucide-react'
+import { ChartColumn, ChevronLeft, ChevronRight, FolderKanban, Inbox, NotebookPen, Search } from 'lucide-react'
 import { useCalendar, useDraftTasks } from '../lib/hooks'
 import {
   WEEKDAY_SHORT,
   addMonths,
-  formatMonthYear,
   isWeekend,
   monthGrid,
   parseMonthKey,
@@ -13,6 +12,10 @@ import {
   toMonthKey,
   todayKey,
 } from '../lib/dates'
+import Logo from '../components/Logo'
+import { cn, Kbd } from '../components/ui'
+
+const monthNameFmt = new Intl.DateTimeFormat('tr-TR', { month: 'long' })
 
 export default function CalendarPage() {
   const [params, setParams] = useSearchParams()
@@ -49,167 +52,188 @@ export default function CalendarPage() {
   })
 
   return (
-    <div className="mx-auto flex h-full max-w-6xl flex-col px-4 py-6 sm:px-8">
-      <header className="mb-5 space-y-4">
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-          <div className="flex items-center gap-2.5">
-            <CalendarCheck className="size-7 text-indigo-600" />
-            <span className="text-lg font-semibold tracking-tight text-slate-900">jobPlanner</span>
-          </div>
-          <nav className="flex flex-wrap items-center gap-1 text-sm font-medium">
-            <Link
-              to="/onay"
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-slate-600 hover:bg-white hover:text-slate-900 hover:shadow-sm"
-            >
-              <Inbox className="size-4" />
+    <div className="flex h-full flex-col">
+      {/* top bar */}
+      <header className="border-b border-zinc-200/70">
+        <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4 sm:px-8">
+          <Link to="/" className="flex items-center gap-2.5">
+            <Logo />
+            <span className="text-[15px] font-semibold tracking-tight text-zinc-900">jobPlanner</span>
+          </Link>
+
+          <nav className="ml-auto flex items-center gap-0.5">
+            <TopLink to="/onay" label="Onay bekleyenler" icon={<Inbox className="size-4" />}>
               Onay bekleyenler
               {!!drafts?.length && (
-                <span className="rounded-full bg-amber-100 px-1.5 text-xs font-semibold text-amber-700">
+                <span className="rounded-md bg-amber-100 px-1.5 text-[11px] font-semibold text-amber-700 tabular-nums">
                   {drafts.length}
                 </span>
               )}
-            </Link>
-            <Link
-              to="/notlar"
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-slate-600 hover:bg-white hover:text-slate-900 hover:shadow-sm"
-            >
-              <NotebookPen className="size-4" />
-              Notlar
-            </Link>
-            <Link
-              to="/istatistik"
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-slate-600 hover:bg-white hover:text-slate-900 hover:shadow-sm"
-            >
-              <ChartColumn className="size-4" />
-              İstatistikler
-            </Link>
-            <Link
-              to="/ara"
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-slate-600 hover:bg-white hover:text-slate-900 hover:shadow-sm"
-              title="Ara (⌘K)"
-            >
-              <Search className="size-4" />
-              Ara
-            </Link>
-            <Link
-              to="/projeler"
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-slate-600 hover:bg-white hover:text-slate-900 hover:shadow-sm"
-            >
-              <FolderKanban className="size-4" />
+            </TopLink>
+            <TopLink to="/projeler" label="Projeler" icon={<FolderKanban className="size-4" />}>
               Projeler
-            </Link>
+            </TopLink>
+            <TopLink to="/notlar" label="Notlar" icon={<NotebookPen className="size-4" />}>
+              Notlar
+            </TopLink>
+            <TopLink to="/istatistik" label="İstatistikler" icon={<ChartColumn className="size-4" />}>
+              İstatistikler
+            </TopLink>
           </nav>
-        </div>
 
-        <div className="flex items-center gap-3">
-        <h1 className="mr-auto text-2xl font-semibold capitalize text-slate-900">{formatMonthYear(month)}</h1>
-
-        <div className="flex items-center gap-1">
-          <button
-            onClick={() => goMonth(addMonths(month, -1))}
-            className="rounded-lg p-2 text-slate-600 hover:bg-white hover:shadow-sm"
-            aria-label="Önceki ay"
-            title="Önceki ay (←)"
+          <Link
+            to="/ara"
+            className="hidden h-8 w-52 items-center gap-2 rounded-lg border border-zinc-200 bg-white px-2.5 text-[13px] text-zinc-400 shadow-xs transition-colors hover:border-zinc-300 hover:text-zinc-600 md:flex"
           >
-            <ChevronLeft className="size-5" />
-          </button>
-          <button
-            onClick={() => goMonth(new Date())}
-            disabled={isCurrentMonth}
-            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 disabled:opacity-50"
-            title="Bugüne dön (T)"
-          >
-            Bugün
-          </button>
-          <button
-            onClick={() => goMonth(addMonths(month, 1))}
-            className="rounded-lg p-2 text-slate-600 hover:bg-white hover:shadow-sm"
-            aria-label="Sonraki ay"
-            title="Sonraki ay (→)"
-          >
-            <ChevronRight className="size-5" />
-          </button>
-        </div>
+            <Search className="size-3.5" />
+            <span className="flex-1">Ara…</span>
+            <Kbd>⌘K</Kbd>
+          </Link>
         </div>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50/80">
-          {WEEKDAY_SHORT.map((w, i) => (
-            <div
-              key={w}
-              className={`py-2.5 text-center text-xs font-semibold uppercase tracking-wide ${
-                i >= 5 ? 'text-slate-400' : 'text-slate-500'
-              }`}
+      <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col px-4 pt-8 pb-6 sm:px-8">
+        <div className="mb-5 flex items-end gap-4">
+          <h1 className="mr-auto text-3xl font-semibold tracking-tight text-zinc-900 capitalize">
+            {monthNameFmt.format(month)} <span className="font-normal text-zinc-400">{month.getFullYear()}</span>
+          </h1>
+
+          <div className="flex items-center rounded-lg border border-zinc-200 bg-white p-0.5 shadow-xs">
+            <button
+              onClick={() => goMonth(addMonths(month, -1))}
+              className="flex size-8 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
+              aria-label="Önceki ay"
+              title="Önceki ay (←)"
             >
-              {w}
-            </div>
-          ))}
+              <ChevronLeft className="size-4" />
+            </button>
+            <button
+              onClick={() => goMonth(new Date())}
+              disabled={isCurrentMonth}
+              className="h-8 rounded-md px-3 text-[13px] font-medium text-zinc-700 hover:bg-zinc-100 disabled:text-zinc-400 disabled:hover:bg-transparent"
+              title="Bugüne dön (T)"
+            >
+              Bugün
+            </button>
+            <button
+              onClick={() => goMonth(addMonths(month, 1))}
+              className="flex size-8 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
+              aria-label="Sonraki ay"
+              title="Sonraki ay (→)"
+            >
+              <ChevronRight className="size-4" />
+            </button>
+          </div>
         </div>
 
-        <div className="grid flex-1 grid-cols-7 grid-rows-6">
-          {days.map((d, i) => {
-            const key = toKey(d)
-            const inMonth = d.getMonth() === month.getMonth()
-            const isToday = key === today
-            const s = byDate.get(key)
-            const allDone = s && s.total > 0 && s.done === s.total
-
-            return (
-              <Link
-                key={key}
-                to={`/gun/${key}`}
-                className={[
-                  'group relative flex min-h-20 flex-col gap-1 border-slate-100 p-2 outline-none transition-colors',
-                  i % 7 !== 6 && 'border-r',
-                  i < 35 && 'border-b',
-                  inMonth ? (isWeekend(d) ? 'bg-slate-50/50' : 'bg-white') : 'bg-slate-50/80',
-                  'hover:bg-indigo-50/70 focus-visible:bg-indigo-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-400',
-                  isToday && 'bg-indigo-50/60',
-                ]
-                  .filter(Boolean)
-                  .join(' ')}
-                aria-label={key}
-                aria-current={isToday ? 'date' : undefined}
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-zinc-200/80 bg-white shadow-card">
+          <div className="grid grid-cols-7 border-b border-zinc-200/70">
+            {WEEKDAY_SHORT.map((w, i) => (
+              <div
+                key={w}
+                className={cn(
+                  'px-3 py-2.5 text-[11px] font-semibold tracking-wider uppercase',
+                  i >= 5 ? 'text-zinc-300' : 'text-zinc-400',
+                )}
               >
-                <span
-                  className={[
-                    'flex size-7 items-center justify-center rounded-full text-sm',
-                    isToday
-                      ? 'bg-indigo-600 font-semibold text-white shadow-sm'
-                      : inMonth
-                        ? 'font-medium text-slate-700 group-hover:text-indigo-700'
-                        : 'text-slate-300',
-                  ].join(' ')}
+                {w}
+              </div>
+            ))}
+          </div>
+
+          <div className="grid flex-1 grid-cols-7 grid-rows-6">
+            {days.map((d, i) => {
+              const key = toKey(d)
+              const inMonth = d.getMonth() === month.getMonth()
+              const isToday = key === today
+              const s = byDate.get(key)
+              const pct = s && s.total > 0 ? (s.done / s.total) * 100 : 0
+              const allDone = s && s.total > 0 && s.done === s.total
+
+              return (
+                <Link
+                  key={key}
+                  to={`/gun/${key}`}
+                  className={cn(
+                    'group relative flex min-h-24 flex-col border-zinc-100 p-2.5 outline-none transition-colors',
+                    i % 7 !== 6 && 'border-r',
+                    i < 35 && 'border-b',
+                    inMonth && isWeekend(d) && 'bg-zinc-50/50',
+                    !inMonth && 'bg-zinc-50/80',
+                    'hover:bg-zinc-50 focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-inset',
+                  )}
+                  aria-label={key}
+                  aria-current={isToday ? 'date' : undefined}
                 >
-                  {d.getDate()}
-                </span>
+                  <div className="flex items-start justify-between">
+                    <span
+                      className={cn(
+                        'flex size-7 items-center justify-center rounded-full text-[13px] tabular-nums',
+                        isToday
+                          ? 'bg-accent-600 font-semibold text-white shadow-xs'
+                          : inMonth
+                            ? 'font-medium text-zinc-700 group-hover:bg-white group-hover:shadow-xs'
+                            : 'text-zinc-300',
+                      )}
+                    >
+                      {d.getDate()}
+                    </span>
+                    {s?.has_note && (
+                      <NotebookPen
+                        className={cn('mt-1.5 mr-0.5 size-3.5 text-zinc-400', !inMonth && 'opacity-50')}
+                        aria-label="Not var"
+                      />
+                    )}
+                  </div>
 
-                {s?.has_note && (
-                  <NotebookPen
-                    className={`absolute top-2.5 right-2.5 size-3.5 text-amber-500 ${inMonth ? '' : 'opacity-50'}`}
-                    aria-label="Not var"
-                  />
-                )}
-
-                {s && s.total > 0 && (
-                  <span
-                    className={`mt-auto inline-flex w-fit items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium ${
-                      allDone ? 'bg-emerald-50 text-emerald-700' : 'bg-indigo-50 text-indigo-700'
-                    } ${inMonth ? '' : 'opacity-50'}`}
-                  >
-                    {s.done}/{s.total} görev
-                  </span>
-                )}
-              </Link>
-            )
-          })}
+                  {s && s.total > 0 && (
+                    <div className={cn('mt-auto px-0.5', !inMonth && 'opacity-50')}>
+                      <div
+                        className={cn(
+                          'mb-1 text-[11px] tabular-nums',
+                          allDone ? 'font-medium text-emerald-600' : 'text-zinc-500',
+                        )}
+                      >
+                        {s.done}/{s.total} görev
+                      </div>
+                      <div className="h-1 overflow-hidden rounded-full bg-zinc-100">
+                        <div
+                          className={cn('h-full rounded-full', allDone ? 'bg-emerald-500' : 'bg-accent-500')}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </Link>
+              )
+            })}
+          </div>
         </div>
-      </div>
 
-      <p className="mt-3 text-center text-xs text-slate-400">
-        Bir güne tıklayarak o günün planını açın · ← → ay değiştirir · T bugüne döner
-      </p>
+        <p className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-zinc-400">
+          <span>Bir güne tıklayarak o günün planını açın</span>
+          <span>
+            <Kbd>←</Kbd> <Kbd>→</Kbd> ay değiştirir
+          </span>
+          <span>
+            <Kbd>T</Kbd> bugün
+          </span>
+        </p>
+      </div>
     </div>
+  )
+}
+
+function TopLink({ to, icon, label, children }: { to: string; icon: ReactNode; label: string; children: ReactNode }) {
+  return (
+    <Link
+      to={to}
+      aria-label={label}
+      title={label}
+      className="inline-flex h-8 items-center gap-2 rounded-lg px-2.5 text-[13px] font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 [&>svg]:text-zinc-400"
+    >
+      {icon}
+      <span className="hidden items-center gap-1.5 lg:inline-flex">{children}</span>
+    </Link>
   )
 }

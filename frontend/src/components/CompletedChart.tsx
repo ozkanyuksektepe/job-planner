@@ -23,7 +23,7 @@ export default function CompletedChart({ data }: { data: Point[] }) {
     <figure>
       <div className="flex gap-2">
         {/* y-axis labels */}
-        <div className="relative w-6 shrink-0 text-right text-[11px] text-slate-400" style={{ height: H }}>
+        <div className="relative w-6 shrink-0 text-right text-[11px] text-zinc-400" style={{ height: H }}>
           {ticks.map((t) => (
             <span key={t} className="absolute right-0 -translate-y-1/2" style={{ top: H - (t / top) * H }}>
               {t}
@@ -36,7 +36,7 @@ export default function CompletedChart({ data }: { data: Point[] }) {
           {ticks.map((t) => (
             <div
               key={t}
-              className={`absolute inset-x-0 border-t ${t === 0 ? 'border-slate-300' : 'border-dashed border-slate-100'}`}
+              className={`absolute inset-x-0 border-t ${t === 0 ? 'border-zinc-200' : 'border-dashed border-zinc-100'}`}
               style={{ top: H - (t / top) * H }}
             />
           ))}
@@ -58,16 +58,16 @@ export default function CompletedChart({ data }: { data: Point[] }) {
                   {/* full-height hit target; the bar sits on the baseline */}
                   <div
                     className={`w-full rounded-t-[4px] transition-colors ${
-                      active === i ? 'bg-indigo-700' : 'bg-indigo-500'
-                    } group-focus-visible:ring-2 group-focus-visible:ring-indigo-300`}
+                      active === i ? 'bg-accent-700' : 'bg-accent-500'
+                    } group-focus-visible:ring-2 group-focus-visible:ring-accent-200`}
                     style={{ height: d.count ? Math.max(h, 3) : 0 }}
                   />
                   {active === i && (
                     <div
-                      className="pointer-events-none absolute z-10 -translate-x-1/2 rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs whitespace-nowrap text-white shadow-lg"
+                      className="pointer-events-none absolute z-10 -translate-x-1/2 rounded-lg bg-zinc-900 px-2.5 py-1.5 text-xs whitespace-nowrap text-white shadow-pop"
                       style={{ left: '50%', bottom: Math.max(h, 0) + 8 }}
                     >
-                      <div className="text-slate-300">{formatShortDate(date)}</div>
+                      <div className="text-zinc-400">{formatShortDate(date)}</div>
                       <div className="font-semibold">{d.count} tamamlandı</div>
                     </div>
                   )}
@@ -77,7 +77,7 @@ export default function CompletedChart({ data }: { data: Point[] }) {
           </div>
 
           {/* x-axis: a label about once a week, always the last day */}
-          <div className="relative mt-1.5 h-4 text-[11px] text-slate-400">
+          <div className="relative mt-1.5 h-4 text-[11px] text-zinc-400">
             {data.map((d, i) =>
               i % 7 === (data.length - 1) % 7 ? (
                 <span

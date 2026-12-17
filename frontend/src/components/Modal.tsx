@@ -1,15 +1,19 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import { X } from 'lucide-react'
+import { Button, IconButton } from './ui'
 
 /** Native <dialog> modal: focus trap, Esc and backdrop click close it. */
 export default function Modal({
   open,
   onClose,
   title,
+  description,
   children,
 }: {
   open: boolean
   onClose: () => void
   title: string
+  description?: ReactNode
   children: ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -26,11 +30,17 @@ export default function Modal({
       ref={ref}
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
-      className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-2xl bg-white p-0 shadow-xl backdrop:bg-slate-900/30 backdrop:backdrop-blur-[1px]"
+      className="m-auto w-[min(30rem,calc(100vw-2rem))] rounded-2xl border border-zinc-200/80 bg-white p-0 shadow-pop backdrop:bg-zinc-950/25 backdrop:backdrop-blur-[2px]"
     >
       {open && (
-        <div className="p-5">
-          <h2 className="mb-4 text-lg font-semibold text-slate-900">{title}</h2>
+        <div className="p-6">
+          <div className="mb-5 flex items-start gap-4">
+            <div className="min-w-0 flex-1">
+              <h2 className="text-base font-semibold text-zinc-900">{title}</h2>
+              {description && <p className="mt-1 text-sm text-zinc-500">{description}</p>}
+            </div>
+            <IconButton icon={X} label="Kapat" onClick={onClose} className="-mt-1 -mr-2" />
+          </div>
           {children}
         </div>
       )}
@@ -55,20 +65,20 @@ export function ConfirmModal({
 }) {
   return (
     <Modal open={open} onClose={onClose} title={title}>
-      <div className="text-sm text-slate-600">{message}</div>
-      <div className="mt-5 flex justify-end gap-2">
-        <button onClick={onClose} className="rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">
+      <div className="text-sm leading-relaxed text-zinc-600">{message}</div>
+      <div className="mt-6 flex justify-end gap-2">
+        <Button variant="ghost" onClick={onClose}>
           Vazgeç
-        </button>
-        <button
+        </Button>
+        <Button
+          variant="danger"
           onClick={() => {
             onConfirm()
             onClose()
           }}
-          className="rounded-lg bg-rose-600 px-3 py-2 text-sm font-medium text-white hover:bg-rose-700"
         >
           {confirmLabel}
-        </button>
+        </Button>
       </div>
     </Modal>
   )

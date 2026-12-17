@@ -2,6 +2,16 @@
 
 @theme {
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  /* One accent, used sparingly: today, focus, active, progress. */
+  --color-accent-50: var(--color-indigo-50);
+  --color-accent-100: var(--color-indigo-100);
+  --color-accent-200: var(--color-indigo-200);
+  --color-accent-500: var(--color-indigo-500);
+  --color-accent-600: var(--color-indigo-600);
+  --color-accent-700: var(--color-indigo-700);
+  --shadow-xs: 0 1px 2px 0 rgb(24 24 27 / 0.04);
+  --shadow-card: 0 1px 2px 0 rgb(24 24 27 / 0.04), 0 1px 3px 0 rgb(24 24 27 / 0.03);
+  --shadow-pop: 0 10px 30px -10px rgb(24 24 27 / 0.25), 0 4px 10px -4px rgb(24 24 27 / 0.1);
 }
 
 html,
@@ -11,5 +21,27 @@ body,
 }
 
 body {
-  @apply bg-slate-50 text-slate-800 antialiased;
+  @apply bg-white text-zinc-800 antialiased;
+  font-feature-settings: 'cv11', 'ss01';
+}
+
+::selection {
+  @apply bg-accent-100 text-zinc-900;
+}
+
+/* Calm, consistent keyboard focus everywhere. */
+:focus-visible {
+  @apply outline-2 outline-offset-2 outline-accent-500;
+}
+
+/* Thin scrollbars for the sidebar and content panes. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-zinc-300) transparent;
+}
+
+/* Native date inputs: match the text color of other fields. */
+input[type='date']::-webkit-calendar-picker-indicator {
+  opacity: 0.5;
+  cursor: pointer;
 }

@@ -3,9 +3,10 @@ import { AlertTriangle, CalendarClock, CheckCircle2, Inbox, ListTodo } from 'luc
 import type { ReactNode } from 'react'
 import Layout from '../components/Layout'
 import CompletedChart from '../components/CompletedChart'
+import { Card, cn, Page, PageHeader, ProgressBar, Spinner } from '../components/ui'
 import { useProjects, useStats } from '../lib/hooks'
 import { addDays, parseKey, toKey, todayKey } from '../lib/dates'
-import { STATUS_LABEL, STATUS_ORDER } from '../lib/tasks'
+import { STATUS_DOT, STATUS_LABEL, STATUS_ORDER } from '../lib/tasks'
 
 const DAYS = 30
 
@@ -25,27 +26,19 @@ export default function StatsPage() {
 
   return (
     <Layout active="stats">
-      <div className="mx-auto max-w-4xl px-6 py-8 sm:px-10">
-        <header className="mb-6">
-          <h1 className="text-3xl font-semibold tracking-tight text-slate-900">İstatistikler</h1>
-          <p className="mt-1 text-sm text-slate-500">Görevlerinizin genel durumu ve son {DAYS} gün.</p>
-        </header>
+      <Page wide>
+        <PageHeader title="İstatistikler" description={`Görevlerinizin genel durumu ve son ${DAYS} gün.`} />
 
         {isPending || !st ? (
-          <p className="py-8 text-center text-sm text-slate-400">Yükleniyor…</p>
+          <Spinner />
         ) : (
-          <div className="space-y-6">
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <Tile icon={<CheckCircle2 className="size-4 text-emerald-600" />} label="Bu hafta tamamlanan" value={week} />
-              <Tile icon={<ListTodo className="size-4 text-indigo-600" />} label="Açık görev" value={open} hint="Onaylı + devam eden" />
+          <div className="space-y-5">
+            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+              <Tile icon={CheckCircle2} label="Bu hafta tamamlanan" value={week} hint="Pazartesiden bugüne" />
+              <Tile icon={ListTodo} label="Açık görev" value={open} hint="Onaylı ve devam eden" />
+              <Tile icon={Inbox} label="Onay bekleyen" value={st.by_status.draft} hint="İncelemek için tıklayın" to="/onay" />
               <Tile
-                icon={<Inbox className="size-4 text-amber-600" />}
-                label="Onay bekleyen"
-                value={st.by_status.draft}
-                to="/onay"
-              />
-              <Tile
-                icon={<AlertTriangle className="size-4 text-rose-600" />}
+                icon={AlertTriangle}
                 label="Tarihi geçmiş"
                 value={st.overdue}
                 hint={st.overdue ? 'Planlanan günü geçmiş açık görev' : 'Geciken görev yok'}
@@ -53,67 +46,70 @@ export default function StatsPage() {
               />
             </div>
 
-            <Card
-              title={`Son ${DAYS} günde tamamlanan`}
-              aside={
-                <span className="text-sm text-slate-500">
-                  Toplam <b className="text-slate-800">{total30}</b> · eklenen <b className="text-slate-800">{st.created_in_range}</b>
+            <Card className="p-6">
+              <div className="mb-6 flex flex-wrap items-baseline gap-x-6 gap-y-1">
+                <h2 className="mr-auto text-sm font-semibold text-zinc-900">Son {DAYS} günde tamamlanan</h2>
+                <span className="text-[13px] text-zinc-500">
+                  Toplam <b className="font-semibold text-zinc-900 tabular-nums">{total30}</b>
                 </span>
-              }
-            >
+                <span className="text-[13px] text-zinc-500">
+                  Eklenen <b className="font-semibold text-zinc-900 tabular-nums">{st.created_in_range}</b>
+                </span>
+              </div>
               <CompletedChart data={st.completed_by_day} />
             </Card>
 
-            <div className="grid gap-6 lg:grid-cols-2">
-              <Card title="Durumlara göre görevler">
-                <ul className="space-y-2.5">
+            <div className="grid gap-5 lg:grid-cols-2">
+              <Card className="p-6">
+                <h2 className="mb-5 text-sm font-semibold text-zinc-900">Durumlara göre görevler</h2>
+                <ul className="space-y-3">
                   {STATUS_ORDER.map((s) => {
                     const n = st.by_status[s]
                     return (
-                      <li key={s} className="grid grid-cols-[7.5rem_1fr_2.5rem] items-center gap-3 text-sm">
-                        <span className="text-slate-600">{STATUS_LABEL[s]}</span>
-                        <div className="h-2.5 overflow-hidden rounded-full bg-slate-100">
-                          <div
-                            className="h-full rounded-full bg-indigo-500"
-                            style={{ width: `${(n / statusMax) * 100}%` }}
-                          />
-                        </div>
-                        <span className="text-right font-medium text-slate-800 tabular-nums">{n}</span>
+                      <li key={s} className="grid grid-cols-[8rem_1fr_2.5rem] items-center gap-3 text-[13px]">
+                        <span className="flex items-center gap-2 text-zinc-600">
+                          <span className={cn('size-1.5 rounded-full', STATUS_DOT[s])} />
+                          {STATUS_LABEL[s]}
+                        </span>
+                        {/* one hue for magnitude; the dot beside the label carries identity */}
+                        <ProgressBar value={(n / statusMax) * 100} className="h-2" />
+                        <span className="text-right font-semibold text-zinc-900 tabular-nums">{n}</span>
                       </li>
                     )
                   })}
                 </ul>
-                <p className="mt-4 flex items-center gap-1.5 text-xs text-slate-500">
-                  <CalendarClock className="size-3.5" />
-                  Bugüne planlı açık görev: <b className="text-slate-700">{st.due_today}</b>
+                <p className="mt-6 flex items-center gap-1.5 border-t border-zinc-100 pt-4 text-xs text-zinc-500">
+                  <CalendarClock className="size-3.5 text-zinc-400" />
+                  Bugüne planlı açık görev: <b className="font-semibold text-zinc-900">{st.due_today}</b>
                 </p>
               </Card>
 
-              <Card title="Projeler">
+              <Card className="p-6">
+                <h2 className="mb-5 text-sm font-semibold text-zinc-900">Projeler</h2>
                 {activeProjects.length === 0 ? (
-                  <p className="text-sm text-slate-500">
+                  <p className="text-sm text-zinc-500">
                     Aktif proje yok.{' '}
-                    <Link to="/projeler" className="text-indigo-600 hover:underline">
+                    <Link to="/projeler" className="font-medium text-zinc-900 underline underline-offset-4">
                       Proje oluştur
                     </Link>
                   </p>
                 ) : (
-                  <ul className="space-y-3">
+                  <ul className="space-y-4">
                     {activeProjects.map((p) => {
                       const pct = p.stats.total ? Math.round((p.stats.done / p.stats.total) * 100) : 0
                       return (
                         <li key={p.id}>
                           <Link to={`/projeler/${p.id}`} className="group block">
-                            <div className="mb-1 flex items-center gap-2 text-sm">
-                              <span className="size-2.5 rounded-full" style={{ backgroundColor: p.color }} />
-                              <span className="flex-1 truncate text-slate-700 group-hover:text-indigo-700">{p.name}</span>
-                              <span className="text-xs text-slate-500 tabular-nums">
+                            <div className="mb-1.5 flex items-center gap-2 text-[13px]">
+                              <span className="size-2 rounded-full" style={{ backgroundColor: p.color }} />
+                              <span className="flex-1 truncate font-medium text-zinc-700 group-hover:text-zinc-900">
+                                {p.name}
+                              </span>
+                              <span className="text-xs text-zinc-500 tabular-nums">
                                 {p.stats.done}/{p.stats.total} · %{pct}
                               </span>
                             </div>
-                            <div className="h-2 overflow-hidden rounded-full bg-slate-100">
-                              <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: p.color }} />
-                            </div>
+                            <ProgressBar value={pct} color={p.color} />
                           </Link>
                         </li>
                       )
@@ -124,58 +120,52 @@ export default function StatsPage() {
             </div>
           </div>
         )}
-      </div>
+      </Page>
     </Layout>
   )
 }
 
 function Tile({
-  icon,
+  icon: Icon,
   label,
   value,
   hint,
   to,
   alert,
 }: {
-  icon: ReactNode
+  icon: typeof CheckCircle2
   label: string
   value: number
   hint?: string
   to?: string
   alert?: boolean
 }) {
-  const body = (
+  const body: ReactNode = (
     <>
-      <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
-        {icon}
+      <div className="flex items-center gap-2 text-[13px] font-medium text-zinc-500">
+        <Icon className={cn('size-4', alert ? 'text-rose-500' : 'text-zinc-400')} />
         {label}
       </div>
-      <div className={`mt-2 text-3xl font-semibold tabular-nums ${alert ? 'text-rose-700' : 'text-slate-900'}`}>
+      <div
+        className={cn(
+          'mt-3 text-3xl font-semibold tracking-tight tabular-nums',
+          alert ? 'text-rose-600' : 'text-zinc-900',
+        )}
+      >
         {value}
       </div>
-      {hint && <div className="mt-1 text-xs text-slate-400">{hint}</div>}
+      {hint && <div className="mt-1 text-xs text-zinc-400">{hint}</div>}
     </>
   )
-  const cls = `block rounded-xl border bg-white px-4 py-3 shadow-sm ${
-    alert ? 'border-rose-200' : 'border-slate-200'
-  }`
+  const cls = cn(
+    'block rounded-xl border bg-white p-5 shadow-card',
+    alert ? 'border-rose-200' : 'border-zinc-200/80',
+  )
   return to ? (
-    <Link to={to} className={`${cls} hover:border-indigo-200 hover:shadow`}>
+    <Link to={to} className={cn(cls, 'transition hover:border-zinc-300 hover:shadow-pop')}>
       {body}
     </Link>
   ) : (
     <div className={cls}>{body}</div>
-  )
-}
-
-function Card({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <h2 className="mr-auto font-semibold text-slate-800">{title}</h2>
-        {aside}
-      </div>
-      {children}
-    </section>
   )
 }

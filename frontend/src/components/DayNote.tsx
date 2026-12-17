@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { NotebookPen } from 'lucide-react'
+import { Check, NotebookPen } from 'lucide-react'
 import { useDayNote, useSaveNote } from '../lib/hooks'
+import { cn } from './ui'
 
 /** The day's free-text note; saves itself shortly after typing stops. */
 export default function DayNote({ date }: { date: string }) {
   const { data: note, isPending } = useDayNote(date)
   if (isPending || !note) {
-    return <div className="h-32 animate-pulse rounded-xl border border-slate-200 bg-white" />
+    return <div className="h-36 animate-pulse rounded-xl border border-zinc-200/80 bg-zinc-50" />
   }
   return <NoteEditor key={date} date={date} initial={note.body} />
 }
@@ -30,22 +31,32 @@ function NoteEditor({ date, initial }: { date: string; initial: string }) {
   }, [body])
   useEffect(() => () => commitRef.current(), []) // save pending text when leaving the day
 
-  const status = save.isError
-    ? 'Kaydedilemedi'
-    : save.isPending || body !== lastSaved.current
-      ? 'Kaydediliyor…'
-      : lastSaved.current
-        ? 'Kaydedildi'
-        : ''
+  const pending = save.isPending || body !== lastSaved.current
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white shadow-sm focus-within:border-indigo-300 focus-within:ring-2 focus-within:ring-indigo-100">
-      <div className="flex items-center gap-2 border-b border-slate-100 px-4 py-2.5">
-        <NotebookPen className="size-4 text-slate-400" />
-        <label htmlFor={`note-${date}`} className="text-sm font-medium text-slate-700">
+    <section className="rounded-xl border border-zinc-200/80 bg-white shadow-card transition focus-within:border-zinc-300 focus-within:ring-4 focus-within:ring-zinc-900/5">
+      <div className="flex items-center gap-2 px-4 pt-3.5">
+        <NotebookPen className="size-4 text-zinc-400" />
+        <label htmlFor={`note-${date}`} className="text-[13px] font-semibold text-zinc-900">
           Günün notu
         </label>
-        <span className={`ml-auto text-xs ${save.isError ? 'text-rose-600' : 'text-slate-400'}`}>{status}</span>
+        <span
+          className={cn(
+            'ml-auto inline-flex items-center gap-1 text-xs',
+            save.isError ? 'text-rose-600' : 'text-zinc-400',
+          )}
+          aria-live="polite"
+        >
+          {save.isError ? (
+            'Kaydedilemedi'
+          ) : pending ? (
+            'Kaydediliyor…'
+          ) : lastSaved.current ? (
+            <>
+              <Check className="size-3" /> Kaydedildi
+            </>
+          ) : null}
+        </span>
       </div>
       <textarea
         id={`note-${date}`}
@@ -54,7 +65,7 @@ function NoteEditor({ date, initial }: { date: string; initial: string }) {
         onBlur={commit}
         rows={5}
         placeholder="Bu günle ilgili notlar, fikirler, toplantı özetleri…"
-        className="block w-full resize-y rounded-b-xl bg-transparent px-4 py-3 text-sm leading-relaxed text-slate-800 outline-none placeholder:text-slate-400"
+        className="block w-full resize-y rounded-b-xl bg-transparent px-4 pt-2 pb-4 text-sm leading-relaxed text-zinc-800 outline-none placeholder:text-zinc-400"
       />
     </section>
   )

@@ -19,6 +19,7 @@ import {
 import { restrictToVerticalAxis } from '@dnd-kit/modifiers'
 import TaskItem, { type TaskContext } from './TaskItem'
 import SortableTaskItem from './SortableTaskItem'
+import { cn } from './ui'
 
 type Props = {
   title?: ReactNode
@@ -35,7 +36,9 @@ type Props = {
   onReorder?: (ids: number[]) => void
 }
 
-/** A titled list of tasks; renders nothing when empty. */
+const listClass = 'divide-y divide-zinc-100 rounded-xl border border-zinc-200/80 bg-white shadow-card'
+
+/** A titled list of tasks inside one card; renders nothing when empty. */
 export default function TaskSection({
   title,
   tasks,
@@ -56,20 +59,25 @@ export default function TaskSection({
   if (tasks.length === 0) return null
   const isOpen = !collapsible || open
 
-  const heading = 'flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-slate-400'
+  const heading = 'flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-zinc-400 uppercase'
+  const count = <span className="font-medium text-zinc-300 tabular-nums">{tasks.length}</span>
 
   return (
     <section>
       {title && (
-        <div className="mb-2 flex items-center gap-2">
+        <div className="mb-2.5 flex items-center gap-2 px-1">
           {collapsible ? (
-            <button onClick={() => setOpen((v) => !v)} className={`${heading} hover:text-slate-600`} aria-expanded={open}>
-              <ChevronRight className={`size-4 transition-transform ${open ? 'rotate-90' : ''}`} />
-              {title} ({tasks.length})
+            <button
+              onClick={() => setOpen((v) => !v)}
+              className={cn(heading, 'hover:text-zinc-600')}
+              aria-expanded={open}
+            >
+              <ChevronRight className={cn('-ml-1 size-3.5 transition-transform', open && 'rotate-90')} />
+              {title} {count}
             </button>
           ) : (
             <h2 className={heading}>
-              {title} <span className="font-normal">({tasks.length})</span>
+              {title} {count}
             </h2>
           )}
           {action && <div className="ml-auto">{action}</div>}
@@ -89,7 +97,7 @@ export default function TaskSection({
             }}
           >
             <SortableContext items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
-              <ul className="space-y-2">
+              <ul className={listClass}>
                 {tasks.map((t) => (
                   <SortableTaskItem
                     key={t.id}
@@ -103,7 +111,7 @@ export default function TaskSection({
             </SortableContext>
           </DndContext>
         ) : (
-          <ul className="space-y-2">
+          <ul className={listClass}>
             {tasks.map((t) => (
               <TaskItem
                 key={t.id}
