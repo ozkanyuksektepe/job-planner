@@ -1,13 +1,24 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { CalendarArrowUp, CalendarDays, Check, ChevronDown, Flag, Trash2, X } from 'lucide-react'
-import type { Task, TaskPatch, TaskStatus } from '../lib/api'
+import { CalendarArrowUp, CalendarDays, Check, ChevronDown, Flag, Repeat2, Trash2, X } from 'lucide-react'
+import type { Repeat, Task, TaskPatch, TaskStatus } from '../lib/api'
 import { snippet } from '../lib/search'
 import Highlight from './Highlight'
 import StatusMenu from './StatusMenu'
-import { useDeleteTaskWithUndo, useProjects, useUpdateTask, useUpdateWithUndo } from '../lib/hooks'
+import { useDeleteTaskWithUndo, useProjects, useSetRepeat, useUpdateTask, useUpdateWithUndo } from '../lib/hooks'
 import { addDays, formatShortDate, parseKey, toKey, todayKey } from '../lib/dates'
-import { NEXT_STEP, PRIORITY_COLOR, PRIORITY_LABEL, STATUS_LABEL, STATUS_ORDER, isClosed } from '../lib/tasks'
+import {
+  NEXT_STEP,
+  PRIORITY_BAR,
+  PRIORITY_COLOR,
+  PRIORITY_LABEL,
+  REPEATS,
+  STATUS_LABEL,
+  STATUS_ORDER,
+  isClosed,
+  repeatLabel,
+} from '../lib/tasks'
+import { toast } from '../lib/toast'
 import { Button, cn, fieldClass, labelClass, textareaClass } from './ui'
 
 /** Where the list is shown; decides which details are redundant. */
@@ -63,6 +74,12 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
         sortable?.dragging && 'z-10 rounded-xl shadow-pop ring-1 ring-zinc-200',
       )}
     >
+      {!closed && PRIORITY_BAR[task.priority] && (
+        <span
+          aria-hidden
+          className={cn('absolute inset-y-2.5 left-0 w-[3px] rounded-r-full', PRIORITY_BAR[task.priority])}
+        />
+      )}
       <div className={cn('flex items-start gap-3 py-3 pr-3', sortable ? 'pl-7' : 'pl-4')}>
         {sortable?.handle}
 
@@ -105,12 +122,18 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
             </span>
           )}
 
-          {(task.priority > 0 || showDate || showProject) && (
+          {(task.priority > 0 || showDate || showProject || task.repeat) && (
             <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500">
               {task.priority > 0 && (
                 <span className="inline-flex items-center gap-1">
                   <Flag className={cn('size-3 fill-current', PRIORITY_COLOR[task.priority])} />
                   {PRIORITY_LABEL[task.priority]}
+                </span>
+              )}
+              {task.repeat && (
+                <span className="inline-flex items-center gap-1" title="Tekrarlayan görev">
+                  <Repeat2 className="size-3" />
+                  {repeatLabel(task.repeat, parseKey(task.repeat_start)!)}
                 </span>
               )}
               {showDate &&
@@ -190,6 +213,7 @@ function TaskEditor({
   const [title, setTitle] = useState(task.title)
   const [description, setDescription] = useState(task.description)
   const del = useDeleteTaskWithUndo()
+  const setRepeat = useSetRepeat()
   const { data: projects } = useProjects()
   // Archived projects are offered only if the task is already in one.
   const projectOptions = projects?.filter((p) => !p.archived || p.id === task.project_id) ?? []
@@ -216,6 +240,22 @@ function TaskEditor({
   }, [description])
   // Save pending text when the editor closes.
   useEffect(() => () => commitRef.current(), [])
+
+  const changeRepeat = (repeat: Repeat | null) => {
+    const wasRepeating = task.repeat != null
+    setRepeat.mutate(
+      { id: task.id, repeat },
+      {
+        onSuccess: () =>
+          toast({
+            message: repeat
+              ? `${wasRepeating ? 'Tekrar değişti' : 'Tekrarlayan görev oldu'}: ${repeatLabel(repeat, parseKey(task.plan_date)!).toLocaleLowerCase('tr-TR')}`
+              : 'Tekrar durduruldu',
+          }),
+        onError: (e) => toast({ message: `Tekrar ayarlanamadı: ${e.message}` }),
+      },
+    )
+  }
 
   const today = todayKey()
   const move =
@@ -267,7 +307,7 @@ function TaskEditor({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
         <div>
           <label className={labelClass} htmlFor={`status-${task.id}`}>
             Durum
@@ -345,6 +385,7 @@ function TaskEditor({
             )}
           </div>
         </div>
+        <RepeatField task={task} onChange={(repeat) => changeRepeat(repeat)} pending={setRepeat.isPending} />
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -374,6 +415,54 @@ function TaskEditor({
           </Button>
         </div>
       </div>
+    </div>
+  )
+}
+
+/**
+ * Repeat choice. The task's own day sets the weekday / day of month; changing or ending a
+ * series removes its later occurrences that were not started yet.
+ */
+function RepeatField({
+  task,
+  onChange,
+  pending,
+}: {
+  task: Task
+  onChange: (r: Repeat | null) => void
+  pending: boolean
+}) {
+  const day = parseKey(task.plan_date)
+  // An occurrence moved off its weekday/day of month still shows its series' rule.
+  const seriesDay = parseKey(task.repeat_start) ?? day
+  const label = (r: Repeat) => repeatLabel(r, task.repeat === r && seriesDay ? seriesDay : day!)
+  return (
+    <div>
+      <label className={labelClass} htmlFor={`repeat-${task.id}`}>
+        Tekrar
+      </label>
+      <select
+        id={`repeat-${task.id}`}
+        value={task.repeat ?? ''}
+        disabled={!day || pending}
+        onChange={(e) => onChange((e.target.value || null) as Repeat | null)}
+        title={
+          !day
+            ? 'Tekrar için önce bir tarih seçin'
+            : task.repeat
+              ? 'Değiştirmek veya durdurmak bu görevden sonraki, başlanmamış tekrarları siler'
+              : undefined
+        }
+        className={fieldClass}
+      >
+        <option value="">{task.repeat ? 'Tekrarı durdur' : 'Tekrarlanmaz'}</option>
+        {day &&
+          REPEATS.map((r) => (
+            <option key={r} value={r}>
+              {label(r)}
+            </option>
+          ))}
+      </select>
     </div>
   )
 }

@@ -36,6 +36,10 @@ type Task struct {
 	CompletedAt *string `json:"completed_at"`
 	CreatedAt   string  `json:"created_at"`
 	UpdatedAt   string  `json:"updated_at"`
+	// Set when the task belongs to a repeating series: its rule and the series' first day.
+	RecurrenceID *int64  `json:"recurrence_id"`
+	Repeat       *string `json:"repeat"`
+	RepeatStart  *string `json:"repeat_start"`
 }
 
 // TaskPatch lists the fields to change; nil means "leave as is".
@@ -61,13 +65,17 @@ type NewTask struct {
 	PlanDate    *string
 }
 
+// taskColumns is selected FROM tasks (unaliased): the repeat fields come from its recurrence.
 const taskColumns = `id, project_id, title, description, status, priority, plan_date,
-	sort_order, approved_at, completed_at, created_at, updated_at`
+	sort_order, approved_at, completed_at, created_at, updated_at, recurrence_id,
+	(SELECT freq FROM recurrences r WHERE r.id = tasks.recurrence_id),
+	(SELECT start_date FROM recurrences r WHERE r.id = tasks.recurrence_id)`
 
 func scanTask(row interface{ Scan(...any) error }) (Task, error) {
 	var t Task
 	err := row.Scan(&t.ID, &t.ProjectID, &t.Title, &t.Description, &t.Status, &t.Priority, &t.PlanDate,
-		&t.SortOrder, &t.ApprovedAt, &t.CompletedAt, &t.CreatedAt, &t.UpdatedAt)
+		&t.SortOrder, &t.ApprovedAt, &t.CompletedAt, &t.CreatedAt, &t.UpdatedAt,
+		&t.RecurrenceID, &t.Repeat, &t.RepeatStart)
 	return t, err
 }
 

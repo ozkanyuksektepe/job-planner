@@ -7,10 +7,11 @@ import (
 
 // Export is everything the app stores, for a portable JSON copy.
 type Export struct {
-	ExportedAt time.Time `json:"exported_at"`
-	Projects   []Project `json:"projects"`
-	Tasks      []Task    `json:"tasks"`
-	Notes      []DayNote `json:"notes"`
+	ExportedAt  time.Time    `json:"exported_at"`
+	Projects    []Project    `json:"projects"`
+	Tasks       []Task       `json:"tasks"`
+	Notes       []DayNote    `json:"notes"`
+	Recurrences []Recurrence `json:"recurrences"`
 }
 
 func (s *Store) Export(ctx context.Context) (Export, error) {
@@ -20,6 +21,9 @@ func (s *Store) Export(ctx context.Context) (Export, error) {
 		return out, err
 	}
 	if out.Notes, err = s.ListDayNotes(ctx); err != nil {
+		return out, err
+	}
+	if out.Recurrences, err = s.ListRecurrences(ctx); err != nil {
 		return out, err
 	}
 

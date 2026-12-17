@@ -6,6 +6,7 @@ import {
   type NewTask,
   type Project,
   type ProjectPatch,
+  type Repeat,
   type SearchResult,
   type Task,
   type TaskFilter,
@@ -195,6 +196,15 @@ export function useUpdateTask() {
       snapshot: await updateTaskLists(qc, (list) => list.map((t) => (t.id === id ? { ...t, ...patch } : t))),
     }),
     onError: (_e, _v, ctx) => restore(qc, ctx?.snapshot),
+    onSettled: invalidate,
+  })
+}
+
+/** Makes a task repeat, changes its series, or ends it (null). Occurrences change on the server. */
+export function useSetRepeat() {
+  const invalidate = useInvalidateAll()
+  return useMutation({
+    mutationFn: ({ id, repeat }: { id: number; repeat: Repeat | null }) => api.setRepeat(id, repeat),
     onSettled: invalidate,
   })
 }

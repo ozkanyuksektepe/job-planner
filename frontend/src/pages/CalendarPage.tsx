@@ -1,6 +1,18 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ChartColumn, ChevronLeft, ChevronRight, FolderKanban, Inbox, NotebookPen, Search } from 'lucide-react'
+import {
+  ChartColumn,
+  ChevronLeft,
+  ChevronRight,
+  Flag,
+  FolderKanban,
+  Inbox,
+  NotebookPen,
+  Plus,
+  Repeat2,
+  Search,
+  X,
+} from 'lucide-react'
 import {
   DndContext,
   DragOverlay,
@@ -19,7 +31,9 @@ import {
   WEEKDAY_SHORT,
   addDays,
   addMonths,
+  formatLongDate,
   formatShortDate,
+  formatWeekday,
   parseKey,
   isWeekend,
   monthGrid,
@@ -31,8 +45,9 @@ import {
 } from '../lib/dates'
 import Logo from '../components/Logo'
 import ThemeToggle from '../components/ThemeToggle'
+import QuickAdd from '../components/QuickAdd'
 import { cn, Kbd } from '../components/ui'
-import { STATUS_DOT, STATUS_LABEL } from '../lib/tasks'
+import { PRIORITY_COLOR, PRIORITY_LABEL, STATUS_DOT, STATUS_LABEL } from '../lib/tasks'
 
 const monthNameFmt = new Intl.DateTimeFormat('tr-TR', { month: 'long' })
 
@@ -128,6 +143,20 @@ export default function CalendarPage() {
     updateWithUndo([task], { plan_date: to }, `Taşındı: ${formatShortDate(parseKey(to)!)}`)
   }
 
+  // "+" on a day opens a small add box next to it; N opens it for today.
+  const [adding, setAdding] = useState<{ key: string; rect: DOMRect } | null>(null)
+  const openAdd = (key: string) => {
+    const cell = document.querySelector(`[data-day="${key}"]`)
+    if (cell) setAdding({ key, rect: cell.getBoundingClientRect() })
+  }
+  // N from another month/week first switches to today's, then opens once its cell is rendered.
+  const [addToday, setAddToday] = useState(false)
+  useEffect(() => {
+    if (!addToday) return
+    setAddToday(false)
+    openAdd(today)
+  }, [addToday, today])
+
   // The current period keeps a clean URL; others are kept in it so back/forward and reloads work.
   const show = (v: View, d: Date) => {
     if (v !== savedView) {
@@ -160,6 +189,11 @@ export default function CalendarPage() {
       else if (e.key === 't' || e.key === 'T') show(view, new Date())
       else if (e.key === 'a' || e.key === 'A') switchView('month')
       else if (e.key === 'h' || e.key === 'H') switchView('week')
+      else if ((e.key === 'n' || e.key === 'N') && !adding) {
+        e.preventDefault() // don't type the "n" into the box that opens
+        if (!document.querySelector(`[data-day="${today}"]`)) show(view, new Date())
+        setAddToday(true)
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -285,6 +319,7 @@ export default function CalendarPage() {
                       projectName={projectName}
                       lastCol={i === 6}
                       draggingId={dragging?.task.id}
+                      onAdd={openAdd}
                     />
                   )
                 })}
@@ -306,6 +341,7 @@ export default function CalendarPage() {
                     lastCol={i % 7 === 6}
                     lastRow={i >= 35}
                     draggingId={dragging?.task.id}
+                    onAdd={openAdd}
                   />
                 )
               })}
@@ -331,6 +367,9 @@ export default function CalendarPage() {
             <span>Bir güne tıklayarak o günün planını açın</span>
             <span>Görevleri sürükleyip başka güne taşıyın</span>
             <span>
+              <Kbd>N</Kbd> bugüne görev ekler
+            </span>
+            <span>
               <Kbd>←</Kbd> <Kbd>→</Kbd> {view === 'month' ? 'ay' : 'hafta'} değiştirir
             </span>
             <span>
@@ -345,7 +384,90 @@ export default function CalendarPage() {
         </div>
       </div>
       </div>
+      {adding && <AddPopover dayKey={adding.key} rect={adding.rect} onClose={() => setAdding(null)} />}
     </div>
+  )
+}
+
+/** Quick add for one day, floating next to its calendar cell. */
+function AddPopover({ dayKey, rect, onClose }: { dayKey: string; rect: DOMRect; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const date = parseKey(dayKey)!
+  // Placed so the day's tasks stay visible as they are added: under the day, else above it,
+  // else (a tall week column) beside it.
+  const width = Math.min(352, window.innerWidth - 16)
+  const height = 176
+  const clampLeft = (x: number) => Math.max(8, Math.min(x, window.innerWidth - width - 8))
+  let top: number
+  let left = clampLeft(rect.left)
+  if (rect.bottom + 6 + height <= window.innerHeight) top = rect.bottom + 6
+  else if (rect.top - height - 6 >= 8) top = rect.top - height - 6
+  else {
+    top = Math.max(8, Math.min(rect.top + 40, window.innerHeight - height - 8))
+    left = clampLeft(rect.right + 6 + width <= window.innerWidth ? rect.right + 6 : rect.left - width - 6)
+  }
+
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) onClose()
+    }
+    // The cell moves away under a fixed box when the page scrolls or resizes.
+    const onMove = (e: Event) => {
+      if (!(e.target instanceof Node) || !ref.current?.contains(e.target)) onClose()
+    }
+    document.addEventListener('pointerdown', onDown, true)
+    window.addEventListener('scroll', onMove, true)
+    window.addEventListener('resize', onClose)
+    return () => {
+      document.removeEventListener('pointerdown', onDown, true)
+      window.removeEventListener('scroll', onMove, true)
+      window.removeEventListener('resize', onClose)
+    }
+  }, [onClose])
+
+  return (
+    <div
+      ref={ref}
+      role="dialog"
+      aria-label={`${formatLongDate(date)} için görev ekle`}
+      style={{ top, left, width }}
+      className="toast-in fixed z-40 rounded-xl border border-zinc-200 bg-white p-2 shadow-pop"
+    >
+      <div className="mb-1.5 flex items-center justify-between pr-0.5 pl-1.5">
+        <span className="text-xs font-medium text-zinc-500">
+          <span className="text-zinc-900">{formatLongDate(date)}</span> · <span className="capitalize">{formatWeekday(date)}</span>
+        </span>
+        <button
+          onClick={onClose}
+          className="flex size-6 items-center justify-center rounded-md text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
+          aria-label="Kapat"
+          title="Kapat (Esc)"
+        >
+          <X className="size-3.5" />
+        </button>
+      </div>
+      <QuickAdd date={dayKey} autoFocus onEscape={onClose} />
+      <Link
+        to={`/gun/${dayKey}`}
+        className="mt-1.5 block px-1.5 text-xs text-zinc-500 hover:text-zinc-900 hover:underline"
+      >
+        Günün planını aç →
+      </Link>
+    </div>
+  )
+}
+
+/** "+" shown on a day while hovering it; sits beside the day's link, not inside it. */
+function AddButton({ dayKey, onAdd }: { dayKey: string; onAdd: (key: string) => void }) {
+  return (
+    <button
+      onClick={() => onAdd(dayKey)}
+      className="absolute top-1.5 right-1.5 z-[1] flex size-7 items-center justify-center rounded-md text-zinc-400 opacity-0 transition hover:bg-zinc-900/5 hover:text-zinc-900 focus-visible:opacity-100 group-hover/day:opacity-100"
+      aria-label={`${dayKey} için görev ekle`}
+      title="Görev ekle"
+    >
+      <Plus className="size-4" />
+    </button>
   )
 }
 
@@ -404,6 +526,7 @@ function DayCell({
   lastCol,
   lastRow,
   draggingId,
+  onAdd,
 }: {
   date: Date
   dayKey: string
@@ -415,6 +538,7 @@ function DayCell({
   lastCol: boolean
   lastRow: boolean
   draggingId?: number
+  onAdd: (key: string) => void
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: dayKey })
   const ordered = openFirst(tasks)
@@ -422,6 +546,8 @@ function DayCell({
   const more = ordered.length - shown.length
 
   return (
+    <div data-day={dayKey} className="group/day relative flex min-w-0">
+    <AddButton dayKey={dayKey} onAdd={onAdd} />
     <Link
       ref={setNodeRef}
       to={`/gun/${dayKey}`}
@@ -429,7 +555,7 @@ function DayCell({
       aria-label={dayKey}
       aria-current={isToday ? 'date' : undefined}
       className={cn(
-        'flex min-w-0 flex-col gap-1 border-zinc-200 p-1.5 outline-none transition-colors',
+        'flex min-w-0 flex-1 flex-col gap-1 border-zinc-200 p-1.5 outline-none transition-colors',
         !lastCol && 'border-r',
         !lastRow && 'border-b',
         isToday
@@ -456,7 +582,12 @@ function DayCell({
         >
           {date.getDate()}
         </span>
-        {hasNote && <NotebookPen className="mr-1 size-3.5 text-zinc-400" aria-label="Not var" />}
+        {hasNote && (
+          <NotebookPen
+            className="mr-1 size-3.5 text-zinc-400 transition-opacity group-hover/day:opacity-0"
+            aria-label="Not var"
+          />
+        )}
       </div>
 
       {shown.map((t) => (
@@ -466,6 +597,7 @@ function DayCell({
         <span className="px-1.5 text-[11px] font-medium text-zinc-500">+{more} görev daha</span>
       )}
     </Link>
+    </div>
   )
 }
 
@@ -522,6 +654,7 @@ function WeekColumn({
   projectName,
   lastCol,
   draggingId,
+  onAdd,
 }: {
   date: Date
   dayKey: string
@@ -532,11 +665,14 @@ function WeekColumn({
   projectName: (t: Task) => string | undefined
   lastCol: boolean
   draggingId?: number
+  onAdd: (key: string) => void
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: dayKey })
   const done = tasks.filter((t) => t.status === 'done').length
 
   return (
+    <div data-day={dayKey} className="group/day relative flex min-w-0">
+    <AddButton dayKey={dayKey} onAdd={onAdd} />
     <Link
       ref={setNodeRef}
       to={`/gun/${dayKey}`}
@@ -544,7 +680,7 @@ function WeekColumn({
       aria-label={dayKey}
       aria-current={isToday ? 'date' : undefined}
       className={cn(
-        'flex min-w-0 flex-col gap-1.5 border-zinc-200 p-2 outline-none transition-colors',
+        'flex min-w-0 flex-1 flex-col gap-1.5 border-zinc-200 p-2 outline-none transition-colors',
         !lastCol && 'border-r',
         isToday ? 'bg-accent-50' : isWeekend(date) ? 'bg-zinc-50/50 hover:bg-zinc-50' : 'hover:bg-zinc-50',
         'focus-visible:relative focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-inset',
@@ -564,7 +700,7 @@ function WeekColumn({
         {tasks.length > 0 && (
           <span
             className={cn(
-              'ml-auto text-[11px] tabular-nums',
+              'mr-7 ml-auto text-[11px] tabular-nums',
               done === tasks.length ? 'font-medium text-emerald-600' : 'text-zinc-400',
             )}
             title={`${done} / ${tasks.length} tamamlandı`}
@@ -584,6 +720,7 @@ function WeekColumn({
         />
       ))}
     </Link>
+    </div>
   )
 }
 
@@ -634,6 +771,13 @@ function WeekTask({ task, color, project }: { task: Task; color: string; project
       </div>
       <div className="mt-1 flex min-w-0 items-center gap-1 text-[11px] leading-3.5 text-zinc-500">
         <span className={cn('size-1.5 shrink-0 rounded-full', STATUS_DOT[task.status])} />
+        {task.priority >= 2 && !done && (
+          <Flag
+            className={cn('size-3 shrink-0 fill-current', PRIORITY_COLOR[task.priority])}
+            aria-label={`${PRIORITY_LABEL[task.priority]} öncelik`}
+          />
+        )}
+        {task.repeat && <Repeat2 className="size-3 shrink-0" aria-label="Tekrarlayan görev" />}
         <span className="shrink-0">{STATUS_LABEL[task.status]}</span>
         {project && <span className="truncate text-zinc-400">· {project}</span>}
       </div>

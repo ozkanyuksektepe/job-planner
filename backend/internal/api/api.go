@@ -22,17 +22,18 @@ func New(s *store.Store, b *backup.Manager) *API { return &API{store: s, backups
 // Register mounts all /api routes on mux.
 func (a *API) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/health", a.health)
-	mux.HandleFunc("GET /api/calendar", a.calendar)
+	mux.HandleFunc("GET /api/calendar", a.withRepeats(a.calendar))
 
-	mux.HandleFunc("GET /api/tasks", a.listTasks)
+	mux.HandleFunc("GET /api/tasks", a.withRepeats(a.listTasks))
 	mux.HandleFunc("POST /api/tasks", a.createTask)
 	mux.HandleFunc("PUT /api/tasks/order", a.reorderTasks)
 	mux.HandleFunc("GET /api/tasks/{id}", a.getTask)
 	mux.HandleFunc("PATCH /api/tasks/{id}", a.updateTask)
 	mux.HandleFunc("DELETE /api/tasks/{id}", a.deleteTask)
+	mux.HandleFunc("PUT /api/tasks/{id}/repeat", a.setRepeat)
 
 	mux.HandleFunc("GET /api/search", a.search)
-	mux.HandleFunc("GET /api/stats", a.stats)
+	mux.HandleFunc("GET /api/stats", a.withRepeats(a.stats))
 
 	mux.HandleFunc("GET /api/notes", a.listNotes)
 	mux.HandleFunc("GET /api/notes/{date}", a.getNote)

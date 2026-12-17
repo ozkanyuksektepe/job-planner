@@ -14,12 +14,16 @@ type Props = {
   date?: string
   /** Fixed project for new tasks (project page). Omit to show a project picker instead. */
   projectId?: number
+  /** Focus the input on mount (calendar popover). */
+  autoFocus?: boolean
+  /** Called on Escape instead of just leaving the input. */
+  onEscape?: () => void
 }
 
 const pickerClass =
   'h-7 shrink-0 cursor-pointer rounded-md border-0 bg-zinc-100 px-2 text-xs text-zinc-600 outline-none hover:bg-zinc-200/70 focus:ring-2 focus:ring-zinc-900/10'
 
-export default function QuickAdd({ date, projectId }: Props) {
+export default function QuickAdd({ date, projectId, autoFocus, onEscape }: Props) {
   const [title, setTitle] = useState('')
   const [pickedProject, setPickedProject] = useState<number | null>(null)
   const [pickedDate, setPickedDate] = useState('')
@@ -99,7 +103,8 @@ export default function QuickAdd({ date, projectId }: Props) {
       <div className="flex flex-wrap items-center gap-2">
         <Plus className="size-4 shrink-0 text-zinc-400" />
         <input
-          id={QUICK_ADD_ID}
+          id={onEscape ? undefined : QUICK_ADD_ID}
+          autoFocus={autoFocus}
           value={title}
           onChange={(e) => {
             setTitle(e.target.value)
@@ -108,7 +113,10 @@ export default function QuickAdd({ date, projectId }: Props) {
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           onKeyDown={(e) => {
-            if (e.key === 'Escape') e.currentTarget.blur()
+            if (e.key === 'Escape') {
+              if (onEscape) onEscape()
+              else e.currentTarget.blur()
+            }
           }}
           placeholder="Yeni görev ekle…"
           maxLength={500}

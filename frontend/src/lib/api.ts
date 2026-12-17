@@ -26,7 +26,14 @@ export type Task = {
   completed_at: string | null
   created_at: string
   updated_at: string
+  /** Set when the task is an occurrence of a repeating series. */
+  recurrence_id: number | null
+  repeat: Repeat | null
+  /** The series' first day: its weekday / day of month is what repeats. */
+  repeat_start: string | null
 }
+
+export type Repeat = 'daily' | 'weekdays' | 'weekly' | 'monthly'
 
 export type NewTask = {
   title: string
@@ -121,6 +128,8 @@ export const api = {
   updateTask: (id: number, patch: TaskPatch) =>
     request<Task>(`/api/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   deleteTask: (id: number) => request<void>(`/api/tasks/${id}`, { method: 'DELETE' }),
+  setRepeat: (id: number, repeat: Repeat | null) =>
+    request<Task>(`/api/tasks/${id}/repeat`, { method: 'PUT', body: JSON.stringify({ repeat }) }),
   reorderTasks: (date: string, ids: number[]) =>
     request<void>('/api/tasks/order', { method: 'PUT', body: JSON.stringify({ date, ids }) }),
 

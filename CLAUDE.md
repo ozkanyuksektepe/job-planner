@@ -7,7 +7,7 @@ Bu dosya, bu repoda çalışan Claude oturumları için proje rehberidir. Kullan
 **jobPlanner**: Tek kullanıcılı, tamamen local çalışan görev planlayıcı. Login, bulut ya da deploy yok; uygulama tek binary olarak `127.0.0.1:8080` üzerinde çalışır. Arayüz Türkçe, tarihler `tr-TR`, hafta pazartesi başlar.
 
 Ekranlar:
-- `/` — ana ekran, ay takvimi: her günde ilk 3 görev proje renginde etiket olarak (açıklar önce; taslak çerçeveli, biten soluk ve üstü çizili; fazlası `+N görev daha`), not ikonu. Bugünün kutusu renkli zeminli. Etiket sürüklenip başka güne bırakılınca görev o güne taşınır (geri alınabilir). Başlıkta Ay | Hafta seçici: hafta görünümünde 7 sütun, her günün tüm görevleri (başlık, durum, proje) ve `done/total`; URL `?ay=YYYY-MM` / `?hafta=PAZARTESİ`, parametre yoksa son görünüm (`localStorage` `jobplanner.calendarView`).
+- `/` — ana ekran, ay takvimi: her günde ilk 3 görev proje renginde etiket olarak (açıklar önce; taslak çerçeveli, biten soluk ve üstü çizili; fazlası `+N görev daha`), not ikonu. Bugünün kutusu renkli zeminli. Etiket sürüklenip başka güne bırakılınca görev o güne taşınır (geri alınabilir). Başlıkta Ay | Hafta seçici: hafta görünümünde 7 sütun, her günün tüm görevleri (başlık, durum, proje) ve `done/total`; URL `?ay=YYYY-MM` / `?hafta=PAZARTESİ`, parametre yoksa son görünüm (`localStorage` `jobplanner.calendarView`). Günün üzerine gelince çıkan `+` (ya da `N` → bugün) günün yanında hızlı ekleme kutusu açar (`AddPopover`, `QuickAdd` kullanır).
 - `/gun/YYYY-MM-DD` — gün sayfası: solda menü (`Layout`), sağda içerik. Geçersiz tarih `/`'e yönlenir.
 - `/onay` — tüm taslak görevler (tarihi geçmiş / bugün / yaklaşan / tarihsiz), tek tek veya "Tümünü onayla".
 - `/projeler` — proje kartları (ilerleme, onay bekleyen, aktif); arşivlenenler ayrı bölümde. `/projeler/:id` — proje detayı: düzenle, arşivle, sil (görevler silinmez, projesiz kalır); görevler "Onay bekleyen / Aktif / Kapananlar".
@@ -17,11 +17,13 @@ Ekranlar:
 - `/istatistik` — sayı kutuları (bu hafta tamamlanan, açık, onay bekleyen, tarihi geçmiş), son 30 günde tamamlananlar grafiği, durum dağılımı, proje ilerlemeleri.
 - Gün sayfasının üstünde hafta şeridi (`WeekStrip`, Pzt–Paz, gün başına `done/total`). Bugünün sayfasında "Gecikenler": önceki günlerden açık kalan görevler + "Hepsini bugüne taşı".
 - Hızlı ekleme yazılan kelimeleri anlar (`lib/quickParse.ts`): `bugün`, `yarın`, `öbür gün`, gün adları, `15.01`, `15 ocak` → tarih; `#proje` → proje; `!yüksek`/`!orta`/`!düşük` (`!3/!2/!1`) → öncelik. Algılananlar altta etiket olarak görünür, × ile yok sayılır.
+- Tekrarlayan görevler: düzenleyicide "Tekrar" (her gün / hafta içi / her hafta / her ay; görevin günü haftanın gününü ve ayın gününü belirler, 31 kısa aylarda son güne düşer). Kural `recurrences` tablosunda, örnekler `tasks.recurrence_id` ile bağlı; GET `/api/tasks`, `/api/calendar`, `/api/stats` önce `GenerateRecurring` ile bugünden itibaren 28 gün (ya da istenen `to`/`date`, en fazla 366 gün) ileriye kadar örnek üretir. Örnekler onaylı gelir, günün sonuna eklenir; geçmiş günler için üretilmez, silinen örnek geri gelmez. Değiştirmek/durdurmak o görevden sonraki başlanmamış (taslak/onaylı) örnekleri siler.
+- Öncelik: açık görev satırında Orta (amber) ve Yüksek (kırmızı) için sol çizgi (`PRIORITY_BAR`).
 - Geri al: tamamla, iptal, taşı ve sil işlemleri alttaki bildirimden 5 sn içinde geri alınabilir (`lib/toast.ts`, `Toaster`). Silme ertelenir: görev hemen gizlenir, sunucudan bildirim kapanınca (ya da sayfa kapanırken) silinir.
 - Gün sayfasında açık görevler sürükle-bırak ile sıralanır (tutamaç satırın solunda, üzerine gelince görünür; klavyeyle Boşluk + ↑/↓).
 - Sol menü (`Layout`) tüm iç sayfalarda ortak: Ara, Takvim, Günün planı, Onay bekleyenler (sayaçlı), Projeler + aktif proje listesi. Takvim başlığında da Onay bekleyenler ve Projeler bağlantısı var.
 - Gün sayfasında görevler: hızlı ekleme (Enter), satırda tıklanabilir durum etiketi (`StatusMenu`, tüm durumlardan seçilir) + tek tıkla sonraki adım (Onayla → Başla → Tamamla), daire ile tamamla/geri al, satıra tıklayınca satır içi düzenleyici (başlık, açıklama, durum, öncelik, tarih, yarına taşı, iptal, sil). Tamamlanan/iptal edilenler "Kapananlar" bölümünde.
-- Klavye: takvimde ← → ay/hafta, `A`/`H` ay/hafta görünümü, gün sayfasında ← → gün, `N` yeni görev kutusu; ikisinde de `T` bugüne gider. Kısayollar input/textarea/select içindeyken çalışmaz.
+- Klavye: takvimde ← → ay/hafta, `A`/`H` ay/hafta görünümü, `N` bugüne hızlı ekleme, gün sayfasında ← → gün, `N` yeni görev kutusu; ikisinde de `T` bugüne gider. Kısayollar input/textarea/select içindeyken çalışmaz.
 
 Veri modeli: görev bir **güne** (`plan_date`, NULL = tarihsiz) ve isteğe bağlı bir **projeye** (`project_id`) bağlıdır. Proje: ad, açıklama, renk (`#rrggbb`), `archived`. Durumlar: `draft → approved → in_progress → done` (+ `cancelled`). `approved_at` draft'tan çıkınca, `completed_at` done olunca store tarafından otomatik set edilir; geri dönünce temizlenir. Öncelik 0–3 (Yok/Düşük/Orta/Yüksek).
 
@@ -79,10 +81,11 @@ API:
 - `GET /api/tasks?date=&from=&to=&overdue=&project_id=&status=` → en az bir filtre zorunlu (`from`/`to` birlikte, plan_date aralığı; `overdue=GÜN` o günden önce planlanmış açık görevler); sıralama: tarihliler gün sırasıyla, sonra tarihsizler
 - `POST /api/tasks` `{title, plan_date, project_id?, description?, status?, priority?}` → 201
 - `GET|PATCH|DELETE /api/tasks/{id}` — PATCH kısmi: `project_id, title, description, status, priority, plan_date` (`null` temizler); bilinmeyen alan 400
+- `PUT /api/tasks/{id}/repeat` `{repeat: "daily"|"weekdays"|"weekly"|"monthly"|null}` → görev; tarihsiz görev tekrarlanamaz. Görev JSON'u `recurrence_id, repeat, repeat_start` taşır
 - `PUT /api/tasks/order` `{date, ids}` → o günün sırası (listelenmeyenler sonra gelir). Gün listesi en yeni görev üstte olacak şekilde sıralıdır: yeni görev ve başka güne taşınan görev günün en üstüne eklenir (`firstSortOrder`).
 - `GET /api/notes`, `GET|PUT /api/notes/{date}` `{body}` (boş body notu siler). Takvim özeti `has_note` da döner.
 - `GET /api/backups` → `{dir, keep, backups:[{name,size,created_at}]}` (yeniden eskiye), `POST /api/backups` şimdi yedek alır, `GET /api/backups/{name}` dosyayı indirir (yalnızca `jobplanner-YYYY-MM-DD-HHMMSS.db` adları)
-- `GET /api/export` → tüm proje, görev ve notlar JSON olarak (indirme)
+- `GET /api/export` → tüm proje, görev, not ve tekrar kuralları JSON olarak (indirme)
 - `GET /api/search?q=` → `{tasks, projects, notes}` (görevlerde başlık eşleşmeleri önce, en fazla 100)
 - `GET /api/stats?today=YYYY-MM-DD&days=30` → `{by_status, overdue, due_today, completed_by_day, created_in_range}`; `today` istemcinin local tarihi
 - `GET|POST /api/projects`, `GET|PATCH|DELETE /api/projects/{id}` — liste `stats {total, done, draft, open}` ile döner (iptaller sayılmaz); PATCH: `name, description, color, archived`
