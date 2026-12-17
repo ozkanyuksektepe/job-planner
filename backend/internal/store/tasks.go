@@ -149,9 +149,11 @@ func (s *Store) CreateTask(ctx context.Context, in NewTask) (Task, error) {
 	applyStatusTimestamps(&t, now)
 
 	res, err := s.db.ExecContext(ctx, `
-		INSERT INTO tasks (project_id, title, description, status, priority, plan_date, approved_at, completed_at, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		t.ProjectID, t.Title, t.Description, t.Status, t.Priority, t.PlanDate, t.ApprovedAt, t.CompletedAt, now, now)
+		INSERT INTO tasks (project_id, title, description, status, priority, plan_date, sort_order,
+		                   approved_at, completed_at, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, (`+nextSortOrder+`), ?, ?, ?, ?)`,
+		t.ProjectID, t.Title, t.Description, t.Status, t.Priority, t.PlanDate, t.PlanDate,
+		t.ApprovedAt, t.CompletedAt, now, now)
 	if err != nil {
 		return Task{}, err
 	}
@@ -182,9 +184,11 @@ func (s *Store) UpdateTask(ctx context.Context, id int64, p TaskPatch) (Task, er
 	if p.Priority != nil {
 		t.Priority = *p.Priority
 	}
+	oldDate := t.PlanDate
 	if p.SetPlanDate {
 		t.PlanDate = p.PlanDate
 	}
+	dateChanged := !sameDate(oldDate, t.PlanDate)
 	if err := s.validateTask(ctx, &t); err != nil {
 		return Task{}, err
 	}
@@ -193,13 +197,71 @@ func (s *Store) UpdateTask(ctx context.Context, id int64, p TaskPatch) (Task, er
 
 	_, err = s.db.ExecContext(ctx, `
 		UPDATE tasks SET project_id = ?, title = ?, description = ?, status = ?, priority = ?, plan_date = ?,
+		       sort_order = CASE WHEN ? THEN (`+nextSortOrder+`) ELSE sort_order END,
 		       approved_at = ?, completed_at = ?, updated_at = ?
 		WHERE id = ?`,
-		t.ProjectID, t.Title, t.Description, t.Status, t.Priority, t.PlanDate, t.ApprovedAt, t.CompletedAt, now, id)
+		t.ProjectID, t.Title, t.Description, t.Status, t.Priority, t.PlanDate,
+		dateChanged, t.PlanDate,
+		t.ApprovedAt, t.CompletedAt, now, id)
 	if err != nil {
 		return Task{}, err
 	}
 	return s.GetTask(ctx, id)
+}
+
+// nextSortOrder puts a task at the end of its day (one bound parameter: plan_date, may be NULL).
+const nextSortOrder = `SELECT COALESCE(MAX(sort_order), 0) + 1 FROM tasks WHERE plan_date IS ?`
+
+func sameDate(a, b *string) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
+}
+
+// ReorderTasks sets the order of tasks within one day; ids must all be planned for that day.
+// Tasks of the day that are not listed keep their relative order after the listed ones.
+func (s *Store) ReorderTasks(ctx context.Context, date string, ids []int64) error {
+	if err := validDate(date); err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	for i, id := range ids {
+		res, err := tx.ExecContext(ctx, `UPDATE tasks SET sort_order = ? WHERE id = ? AND plan_date = ?`, i+1, id, date)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return &ValidationError{"task is not planned for this day"}
+		}
+	}
+	if len(ids) > 0 {
+		// Unlisted tasks of the day go after the listed ones, keeping their order.
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE tasks SET sort_order = sort_order + ?
+			WHERE plan_date = ? AND id NOT IN (`+placeholders(len(ids))+`)`,
+			append([]any{len(ids)}, append([]any{date}, int64sToAny(ids)...)...)...); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func placeholders(n int) string {
+	return strings.TrimSuffix(strings.Repeat("?,", n), ",")
+}
+
+func int64sToAny(ids []int64) []any {
+	out := make([]any, len(ids))
+	for i, id := range ids {
+		out[i] = id
+	}
+	return out
 }
 
 func (s *Store) DeleteTask(ctx context.Context, id int64) error {

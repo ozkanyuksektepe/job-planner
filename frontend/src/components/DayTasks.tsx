@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { AlertCircle, ListTodo } from 'lucide-react'
-import { useDayTasks } from '../lib/hooks'
+import { useDayTasks, useReorderTasks } from '../lib/hooks'
 import { isClosed } from '../lib/tasks'
 import Progress from './Progress'
 import QuickAdd from './QuickAdd'
@@ -8,6 +8,7 @@ import TaskSection from './TaskSection'
 
 export default function DayTasks({ date }: { date: string }) {
   const { data: tasks, isPending, error } = useDayTasks(date)
+  const reorder = useReorderTasks(date)
   const [expanded, setExpanded] = useState<number | null>(null)
   const toggle = (id: number) => setExpanded((cur) => (cur === id ? null : id))
 
@@ -38,7 +39,13 @@ export default function DayTasks({ date }: { date: string }) {
         </section>
       ) : (
         <>
-          <TaskSection tasks={open} context="day" expanded={expanded} onToggle={toggle} />
+          <TaskSection
+            tasks={open}
+            context="day"
+            expanded={expanded}
+            onToggle={toggle}
+            onReorder={(ids) => reorder.mutate(ids)}
+          />
           <TaskSection
             title="Kapananlar"
             tasks={closed}

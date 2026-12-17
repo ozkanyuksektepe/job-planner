@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import Layout from '../components/Layout'
 import DayTasks from '../components/DayTasks'
+import DayNote from '../components/DayNote'
 import { QUICK_ADD_ID } from '../components/QuickAdd'
 import {
   addDays,
@@ -25,7 +26,7 @@ export default function DayPage() {
     if (!day) return
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return
-      if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable]')) return
+      if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable], [aria-roledescription="sortable"]')) return
       if (e.key === 'ArrowLeft') navigate(`/gun/${toKey(addDays(day, -1))}`)
       else if (e.key === 'ArrowRight') navigate(`/gun/${toKey(addDays(day, 1))}`)
       else if (e.key === 't' || e.key === 'T') navigate(`/gun/${todayKey()}`)
@@ -97,6 +98,9 @@ export default function DayPage() {
         </header>
 
         <DayTasks key={key} date={key} />
+        <div className="mt-8">
+          <DayNote date={key} />
+        </div>
       </div>
     </Layout>
   )

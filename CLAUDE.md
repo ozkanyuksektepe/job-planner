@@ -11,7 +11,11 @@ Ekranlar:
 - `/gun/YYYY-MM-DD` — gün sayfası: solda menü (`Layout`), sağda içerik. Geçersiz tarih `/`'e yönlenir.
 - `/onay` — tüm taslak görevler (tarihi geçmiş / bugün / yaklaşan / tarihsiz), tek tek veya "Tümünü onayla".
 - `/projeler` — proje kartları (ilerleme, onay bekleyen, aktif); arşivlenenler ayrı bölümde. `/projeler/:id` — proje detayı: düzenle, arşivle, sil (görevler silinmez, projesiz kalır); görevler "Onay bekleyen / Aktif / Kapananlar".
-- Sol menü (`Layout`) tüm iç sayfalarda ortak: Takvim, Günün planı, Onay bekleyenler (sayaçlı), Projeler + aktif proje listesi. Takvim başlığında da Onay bekleyenler ve Projeler bağlantısı var.
+- `/notlar` — tüm gün notları (yeniden eskiye). Gün sayfasının altında "Günün notu" (otomatik kaydedilir, boş not silinir); notu olan günler takvimde ikonla işaretlenir.
+- `/ara?q=` — görev, proje ve notlarda arama; `⌘K`/`Ctrl+K` her yerden, `/` yazı alanı dışından açar. Türkçe harf ve aksan duyarsız (Go'da `store.Fold`, frontend'de `lib/search.ts` aynı katlamayı yapar); tüm kelimeler eşleşmeli.
+- `/istatistik` — sayı kutuları (bu hafta tamamlanan, açık, onay bekleyen, tarihi geçmiş), son 30 günde tamamlananlar grafiği, durum dağılımı, proje ilerlemeleri.
+- Gün sayfasında açık görevler sürükle-bırak ile sıralanır (tutamaç satırın solunda, üzerine gelince görünür; klavyeyle Boşluk + ↑/↓).
+- Sol menü (`Layout`) tüm iç sayfalarda ortak: Ara, Takvim, Günün planı, Onay bekleyenler (sayaçlı), Projeler + aktif proje listesi. Takvim başlığında da Onay bekleyenler ve Projeler bağlantısı var.
 - Gün sayfasında görevler: hızlı ekleme (Enter), satırda durum rozeti + tek tıkla sonraki adım (Onayla → Başla → Tamamla), daire ile tamamla/geri al, satıra tıklayınca satır içi düzenleyici (başlık, açıklama, durum, öncelik, tarih, yarına taşı, iptal, sil). Tamamlanan/iptal edilenler "Kapananlar" bölümünde.
 - Klavye: takvimde ← → ay, gün sayfasında ← → gün, `N` yeni görev kutusu; ikisinde de `T` bugüne gider. Kısayollar input/textarea/select içindeyken çalışmaz.
 
@@ -22,7 +26,7 @@ Veri modeli: görev bir **güne** (`plan_date`, NULL = tarihsiz) ve isteğe bağ
 1. ✅ İskelet + takvim ana ekranı + gün sayfası iskeleti
 2. ✅ Gün sayfasında görevler: ekle, düzenle, sil, durum değiştir
 3. ✅ Projeler ve onay akışı
-4. Sonrası: notlar, sürükle-bırak, arama, istatistik
+4. ✅ Notlar, sürükle-bırak sıralama, arama, istatistikler
 
 ## Komutlar (repo kökünden)
 
@@ -32,7 +36,7 @@ Veri modeli: görev bir **güne** (`plan_date`, NULL = tarihsiz) ve isteğe bağ
 | `make dev` | Go API `:8080` + Vite `:5173` (proxy `/api` → `:8080`). Geliştirmede http://localhost:5173 |
 | `make build` | Frontend'i `backend/internal/web/dist`'e derler, ardından `bin/jobplanner` |
 | `make run` | `build` + binary'yi başlatır (http://127.0.0.1:8080) |
-| `make check` | `go vet` + `go build` + frontend build (tip kontrolü dahil) |
+| `make check` | `go vet` + `go test` + `go build` + frontend build (tip kontrolü dahil) |
 
 Go Homebrew ile kurulu: `/opt/homebrew/bin/go` (Makefile PATH'e ekler). Veritabanı varsayılan olarak repo kökünde `jobplanner.db` (gitignore'da).
 
@@ -51,11 +55,13 @@ frontend/ (Vite + React 19 + TS + Tailwind v4 + TanStack Query + react-router)
   src/lib/hooks.ts           TanStack Query hook'ları + query key'leri (qk). Görev listeleri ['tasks', filtre] ile cache'lenir;
                              güncelleme/silme tüm açık listelere optimistic uygulanır ve filtreye uymayan görev listeden düşer
   src/lib/tasks.ts           durum/öncelik etiketleri, renkler, NEXT_STEP akışı
-  src/pages/                 CalendarPage, DayPage, ApprovalPage, ProjectsPage, ProjectPage
+  src/pages/                 CalendarPage, DayPage, ApprovalPage, ProjectsPage, ProjectPage, NotesPage, SearchPage, StatsPage
   src/components/Layout.tsx  sol menü + içerik düzeni (DAY_NAV)
   src/components/TaskItem.tsx    görev satırı + satır içi düzenleyici; context ('day'|'project'|'approval') hangi etiketlerin gösterileceğini belirler
   src/components/TaskSection.tsx başlıklı görev listesi; QuickAdd.tsx (date/projectId verilmezse seçici gösterir); DayTasks, Progress
   src/components/Modal.tsx       native <dialog> + ConfirmModal; ProjectDialog.tsx proje oluştur/düzenle
+  src/components/SortableTaskItem.tsx  @dnd-kit ile sürüklenebilir satır (TaskSection'a onReorder verilince)
+  src/components/DayNote.tsx, CompletedChart.tsx, Highlight.tsx, GlobalShortcuts.tsx
 ```
 
 API:
@@ -64,10 +70,16 @@ API:
 - `GET /api/tasks?date=&project_id=&status=` → en az bir filtre zorunlu; sıralama: tarihliler gün sırasıyla, sonra tarihsizler
 - `POST /api/tasks` `{title, plan_date, project_id?, description?, status?, priority?}` → 201
 - `GET|PATCH|DELETE /api/tasks/{id}` — PATCH kısmi: `project_id, title, description, status, priority, plan_date` (`null` temizler); bilinmeyen alan 400
+- `PUT /api/tasks/order` `{date, ids}` → o günün sırası (listelenmeyenler sonra gelir). Yeni görev ve başka güne taşınan görev günün sonuna eklenir.
+- `GET /api/notes`, `GET|PUT /api/notes/{date}` `{body}` (boş body notu siler). Takvim özeti `has_note` da döner.
+- `GET /api/search?q=` → `{tasks, projects, notes}` (görevlerde başlık eşleşmeleri önce, en fazla 100)
+- `GET /api/stats?today=YYYY-MM-DD&days=30` → `{by_status, overdue, due_today, completed_by_day, created_in_range}`; `today` istemcinin local tarihi
 - `GET|POST /api/projects`, `GET|PATCH|DELETE /api/projects/{id}` — liste `stats {total, done, draft, open}` ile döner (iptaller sayılmaz); PATCH: `name, description, color, archived`
 
 ## Kurallar
 
 - Yeni şema değişikliği = yeni migration dosyası; mevcut migration'ları değiştirme.
 - Tarihler veritabanında ve API'de her zaman local `YYYY-MM-DD` metni.
+- Zaman damgaları (`created_at`, `approved_at`, `completed_at`) UTC; güne çevirirken SQLite'ta `date(x, 'localtime')` (sunucu kullanıcının makinesinde çalışır).
+- Git: bu repoda doğrudan `main` üzerinde çalışılır, dal açılmaz.
 - Frontend `dist`'i binary'ye gömülüdür: `make build` sonrası çalışan binary'yi yeniden başlatmadan yeni arayüz görünmez.

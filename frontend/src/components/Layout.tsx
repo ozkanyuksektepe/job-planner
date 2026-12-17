@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, CalendarCheck, FolderKanban, Inbox, ListTodo, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, CalendarCheck, FolderKanban, Inbox, ListTodo, NotebookPen, Search, ChartColumn, type LucideIcon } from 'lucide-react'
 import { useDraftTasks, useProjects } from '../lib/hooks'
 import { todayKey } from '../lib/dates'
 
 /** Which sidebar entry is current: a section, or a project id. */
-export type NavActive = 'day' | 'approval' | 'projects' | number
+export type NavActive = 'day' | 'approval' | 'projects' | 'notes' | 'search' | 'stats' | number
 
 type Props = {
   active: NavActive
@@ -31,6 +31,19 @@ export default function Layout({ active, dayKey, calendarHref = '/', children }:
 
         <nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-3 pb-4">
           <Link
+            to="/ara"
+            aria-current={active === 'search' ? 'page' : undefined}
+            className={`mb-2 flex items-center gap-2.5 rounded-lg border px-3 py-1.5 text-sm ${
+              active === 'search'
+                ? 'border-indigo-200 bg-indigo-50 text-indigo-700'
+                : 'border-slate-200 text-slate-400 hover:border-slate-300 hover:text-slate-600'
+            }`}
+          >
+            <Search className="size-4" />
+            <span className="flex-1">Ara…</span>
+            <kbd className="rounded border border-slate-200 px-1 font-sans text-[10px] text-slate-400">⌘K</kbd>
+          </Link>
+          <Link
             to={calendarHref}
             className="mb-3 flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
           >
@@ -43,6 +56,12 @@ export default function Layout({ active, dayKey, calendarHref = '/', children }:
           </NavLink>
           <NavLink to="/onay" icon={Inbox} active={active === 'approval'} count={drafts?.length}>
             Onay bekleyenler
+          </NavLink>
+          <NavLink to="/notlar" icon={NotebookPen} active={active === 'notes'}>
+            Notlar
+          </NavLink>
+          <NavLink to="/istatistik" icon={ChartColumn} active={active === 'stats'}>
+            İstatistikler
           </NavLink>
           <NavLink to="/projeler" icon={FolderKanban} active={active === 'projects'}>
             Projeler

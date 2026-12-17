@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { CalendarArrowUp, CalendarDays, Check, ChevronDown, Flag, Trash2, X } from 'lucide-react'
 import type { Task, TaskPatch, TaskStatus } from '../lib/api'
+import { snippet } from '../lib/search'
+import Highlight from './Highlight'
 import { useDeleteTask, useProjects, useUpdateTask } from '../lib/hooks'
 import { addDays, formatShortDate, parseKey, toKey, todayKey } from '../lib/dates'
 import {
@@ -15,16 +17,25 @@ import {
 } from '../lib/tasks'
 
 /** Where the list is shown; decides which chips are redundant. */
-export type TaskContext = 'day' | 'project' | 'approval'
+export type TaskContext = 'day' | 'project' | 'approval' | 'search'
 
 type Props = {
   task: Task
   context: TaskContext
   expanded: boolean
   onToggle: () => void
+  /** Set by SortableTaskItem when the list can be reordered by dragging. */
+  /** Search terms to highlight in the title and description. */
+  highlight?: string[]
+  sortable?: {
+    ref: (el: HTMLElement | null) => void
+    style: CSSProperties
+    handle: ReactNode
+    dragging: boolean
+  }
 }
 
-export default function TaskItem({ task, context, expanded, onToggle }: Props) {
+export default function TaskItem({ task, context, expanded, onToggle, sortable, highlight }: Props) {
   const update = useUpdateTask()
   const save = (patch: TaskPatch) => update.mutate({ id: task.id, patch })
   const { data: projects } = useProjects()
@@ -38,11 +49,14 @@ export default function TaskItem({ task, context, expanded, onToggle }: Props) {
 
   return (
     <li
-      className={`rounded-xl border bg-white shadow-sm transition-shadow ${
+      ref={sortable?.ref}
+      style={sortable?.style}
+      className={`group/task relative rounded-xl border bg-white shadow-sm transition-shadow ${
         expanded ? 'border-indigo-200 shadow-md ring-1 ring-indigo-100' : 'border-slate-200 hover:shadow'
-      }`}
+      } ${sortable?.dragging ? 'z-10 shadow-lg ring-2 ring-indigo-200' : ''}`}
     >
       <div className="flex items-start gap-3 px-3 py-2.5">
+        {sortable?.handle}
         <button
           onClick={() => save({ status: task.status === 'done' ? 'approved' : 'done' })}
           className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
@@ -71,10 +85,16 @@ export default function TaskItem({ task, context, expanded, onToggle }: Props) {
                   aria-label={`Öncelik: ${PRIORITY_LABEL[task.priority]}`}
                 />
               )}
-              {task.title}
+              {highlight ? <Highlight text={task.title} terms={highlight} /> : task.title}
             </span>
             {task.description && !expanded && (
-              <span className="mt-0.5 block truncate text-xs text-slate-500">{task.description}</span>
+              <span className="mt-0.5 block truncate text-xs text-slate-500">
+                {highlight ? (
+                  <Highlight text={snippet(task.description, highlight, 60)} terms={highlight} />
+                ) : (
+                  task.description
+                )}
+              </span>
             )}
           </button>
 

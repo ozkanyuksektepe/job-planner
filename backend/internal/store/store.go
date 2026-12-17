@@ -24,12 +24,13 @@ func New(db *sql.DB) *Store { return &Store{db: db} }
 
 // DaySummary is the per-day task count shown on the calendar.
 type DaySummary struct {
-	Date  string `json:"date"`
-	Total int    `json:"total"`
-	Done  int    `json:"done"`
+	Date    string `json:"date"`
+	Total   int    `json:"total"`
+	Done    int    `json:"done"`
+	HasNote bool   `json:"has_note"`
 }
 
-// CalendarSummary returns task counts for every day in [from, to] that has at least one task.
+// CalendarSummary returns task counts for every day in [from, to] that has a task or a note.
 // Cancelled tasks are not counted.
 func (s *Store) CalendarSummary(ctx context.Context, from, to string) ([]DaySummary, error) {
 	if err := validDate(from); err != nil {
@@ -43,13 +44,17 @@ func (s *Store) CalendarSummary(ctx context.Context, from, to string) ([]DaySumm
 	}
 
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT plan_date,
-		       COUNT(*),
-		       SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END)
-		FROM tasks
-		WHERE plan_date BETWEEN ? AND ? AND status != 'cancelled'
-		GROUP BY plan_date
-		ORDER BY plan_date`, from, to)
+		SELECT d, SUM(total), SUM(done), MAX(note) FROM (
+			SELECT plan_date AS d, COUNT(*) AS total,
+			       SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END) AS done, 0 AS note
+			FROM tasks
+			WHERE plan_date BETWEEN ? AND ? AND status != 'cancelled'
+			GROUP BY plan_date
+			UNION ALL
+			SELECT date, 0, 0, 1 FROM day_notes WHERE date BETWEEN ? AND ?
+		)
+		GROUP BY d
+		ORDER BY d`, from, to, from, to)
 	if err != nil {
 		return nil, err
 	}
@@ -58,7 +63,7 @@ func (s *Store) CalendarSummary(ctx context.Context, from, to string) ([]DaySumm
 	out := []DaySummary{}
 	for rows.Next() {
 		var d DaySummary
-		if err := rows.Scan(&d.Date, &d.Total, &d.Done); err != nil {
+		if err := rows.Scan(&d.Date, &d.Total, &d.Done, &d.HasNote); err != nil {
 			return nil, err
 		}
 		out = append(out, d)

@@ -27,6 +27,6 @@ run: build
 	./bin/jobplanner -db jobplanner.db
 
 check:
-	cd backend && go vet ./... && go build ./...
+	cd backend && go vet ./... && go test ./... && go build ./...
 	cd frontend && npm run build
 	touch backend/internal/web/dist/.gitkeep

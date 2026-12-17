@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { CalendarCheck, ChevronLeft, ChevronRight, FolderKanban, Inbox } from 'lucide-react'
+import { CalendarCheck, ChevronLeft, ChevronRight, FolderKanban, Inbox, NotebookPen, ChartColumn, Search } from 'lucide-react'
 import { useCalendar, useDraftTasks } from '../lib/hooks'
 import {
   WEEKDAY_SHORT,
@@ -50,13 +50,13 @@ export default function CalendarPage() {
 
   return (
     <div className="mx-auto flex h-full max-w-6xl flex-col px-4 py-6 sm:px-8">
-      <header className="mb-5 flex flex-wrap items-center gap-3">
-        <div className="mr-auto flex items-center gap-5">
+      <header className="mb-5 space-y-4">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
           <div className="flex items-center gap-2.5">
             <CalendarCheck className="size-7 text-indigo-600" />
             <span className="text-lg font-semibold tracking-tight text-slate-900">jobPlanner</span>
           </div>
-          <nav className="flex items-center gap-1 text-sm font-medium">
+          <nav className="flex flex-wrap items-center gap-1 text-sm font-medium">
             <Link
               to="/onay"
               className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-slate-600 hover:bg-white hover:text-slate-900 hover:shadow-sm"
@@ -70,6 +70,28 @@ export default function CalendarPage() {
               )}
             </Link>
             <Link
+              to="/notlar"
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-slate-600 hover:bg-white hover:text-slate-900 hover:shadow-sm"
+            >
+              <NotebookPen className="size-4" />
+              Notlar
+            </Link>
+            <Link
+              to="/istatistik"
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-slate-600 hover:bg-white hover:text-slate-900 hover:shadow-sm"
+            >
+              <ChartColumn className="size-4" />
+              İstatistikler
+            </Link>
+            <Link
+              to="/ara"
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-slate-600 hover:bg-white hover:text-slate-900 hover:shadow-sm"
+              title="Ara (⌘K)"
+            >
+              <Search className="size-4" />
+              Ara
+            </Link>
+            <Link
               to="/projeler"
               className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-slate-600 hover:bg-white hover:text-slate-900 hover:shadow-sm"
             >
@@ -79,9 +101,8 @@ export default function CalendarPage() {
           </nav>
         </div>
 
-        <h1 className="order-last w-full text-2xl font-semibold capitalize text-slate-900 sm:order-none sm:w-auto sm:min-w-56 sm:text-center">
-          {formatMonthYear(month)}
-        </h1>
+        <div className="flex items-center gap-3">
+        <h1 className="mr-auto text-2xl font-semibold capitalize text-slate-900">{formatMonthYear(month)}</h1>
 
         <div className="flex items-center gap-1">
           <button
@@ -108,6 +129,7 @@ export default function CalendarPage() {
           >
             <ChevronRight className="size-5" />
           </button>
+        </div>
         </div>
       </header>
 
@@ -162,6 +184,13 @@ export default function CalendarPage() {
                 >
                   {d.getDate()}
                 </span>
+
+                {s?.has_note && (
+                  <NotebookPen
+                    className={`absolute top-2.5 right-2.5 size-3.5 text-amber-500 ${inMonth ? '' : 'opacity-50'}`}
+                    aria-label="Not var"
+                  />
+                )}
 
                 {s && s.total > 0 && (
                   <span

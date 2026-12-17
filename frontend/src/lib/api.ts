@@ -2,6 +2,13 @@ export type DaySummary = {
   date: string
   total: number
   done: number
+  has_note: boolean
+}
+
+export type DayNote = {
+  date: string
+  body: string
+  updated_at: string
 }
 
 export type TaskStatus = 'draft' | 'approved' | 'in_progress' | 'done' | 'cancelled'
@@ -55,6 +62,16 @@ export type Project = {
 export type NewProject = { name: string; description?: string; color?: string }
 export type ProjectPatch = Partial<Pick<Project, 'name' | 'description' | 'color' | 'archived'>>
 
+export type SearchResult = { tasks: Task[]; projects: Project[]; notes: DayNote[] }
+
+export type Stats = {
+  by_status: Record<TaskStatus, number>
+  overdue: number
+  due_today: number
+  completed_by_day: { date: string; count: number }[]
+  created_in_range: number
+}
+
 export class ApiError extends Error {
   status: number
   constructor(status: number, message: string) {
@@ -91,6 +108,17 @@ export const api = {
   updateTask: (id: number, patch: TaskPatch) =>
     request<Task>(`/api/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   deleteTask: (id: number) => request<void>(`/api/tasks/${id}`, { method: 'DELETE' }),
+  reorderTasks: (date: string, ids: number[]) =>
+    request<void>('/api/tasks/order', { method: 'PUT', body: JSON.stringify({ date, ids }) }),
+
+  search: (q: string) => request<SearchResult>(`/api/search?q=${encodeURIComponent(q)}`),
+
+  stats: (today: string, days: number) => request<Stats>(`/api/stats?today=${today}&days=${days}`),
+
+  notes: () => request<DayNote[]>('/api/notes'),
+  note: (date: string) => request<DayNote>(`/api/notes/${date}`),
+  putNote: (date: string, body: string) =>
+    request<DayNote>(`/api/notes/${date}`, { method: 'PUT', body: JSON.stringify({ body }) }),
 
   projects: () => request<Project[]>('/api/projects'),
   project: (id: number) => request<Project>(`/api/projects/${id}`),

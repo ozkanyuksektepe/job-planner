@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import {
   api,
   type NewProject,
@@ -16,6 +16,13 @@ export const qk = {
   tasks: (f: TaskFilter) => ['tasks', f] as const,
   tasksAll: ['tasks'] as const,
   projects: ['projects'] as const,
+  note: (date: string) => ['notes', date] as const,
+  notesAll: ['notes'] as const,
+  notesList: ['notes', 'list'] as const,
+  search: (q: string) => ['search', q] as const,
+  searchAll: ['search'] as const,
+  stats: (today: string, days: number) => ['stats', today, days] as const,
+  statsAll: ['stats'] as const,
 }
 
 /** Whether a task belongs in a list loaded with filter f. */
@@ -51,6 +58,41 @@ export function useProject(id: number) {
   return { ...q, data: q.data?.find((p) => p.id === id) }
 }
 
+export function useStats(today: string, days: number) {
+  return useQuery({ queryKey: qk.stats(today, days), queryFn: () => api.stats(today, days) })
+}
+
+export function useSearch(q: string) {
+  return useQuery({
+    queryKey: qk.search(q.trim()),
+    queryFn: () => api.search(q.trim()),
+    enabled: q.trim() !== '',
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function useDayNote(date: string) {
+  return useQuery({ queryKey: qk.note(date), queryFn: () => api.note(date) })
+}
+
+export function useNotes() {
+  return useQuery({ queryKey: qk.notesList, queryFn: api.notes })
+}
+
+export function useSaveNote(date: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: string) => api.putNote(date, body),
+    onSuccess: (note) => qc.setQueryData(qk.note(date), note),
+    onSettled: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: qk.notesList }),
+        qc.invalidateQueries({ queryKey: qk.calendarAll }),
+        qc.invalidateQueries({ queryKey: qk.searchAll }),
+      ]),
+  })
+}
+
 // ---- task mutations ----
 
 function useInvalidateAll() {
@@ -60,6 +102,8 @@ function useInvalidateAll() {
       qc.invalidateQueries({ queryKey: qk.tasksAll }),
       qc.invalidateQueries({ queryKey: qk.calendarAll }),
       qc.invalidateQueries({ queryKey: qk.projects }),
+      qc.invalidateQueries({ queryKey: qk.searchAll }),
+      qc.invalidateQueries({ queryKey: qk.statsAll }),
     ])
 }
 
@@ -119,6 +163,29 @@ export function useDeleteTask() {
       snapshot: await updateTaskLists(qc, (list) => list.filter((t) => t.id !== id)),
     }),
     onError: (_e, _v, ctx) => restore(qc, ctx?.snapshot),
+    onSettled: invalidate,
+  })
+}
+
+/** Reorders a day's tasks: ids in their new order (others keep theirs, after them). */
+export function useReorderTasks(date: string) {
+  const qc = useQueryClient()
+  const invalidate = useInvalidateAll()
+  const key = qk.tasks({ date })
+  return useMutation({
+    mutationFn: (ids: number[]) => api.reorderTasks(date, ids),
+    onMutate: async (ids) => {
+      await qc.cancelQueries({ queryKey: key })
+      const prev = qc.getQueryData<Task[]>(key)
+      qc.setQueryData<Task[]>(key, (old) => {
+        if (!old) return old
+        const byId = new Map(old.map((t) => [t.id, t]))
+        const listed = ids.map((id) => byId.get(id)).filter((t): t is Task => !!t)
+        return [...listed, ...old.filter((t) => !ids.includes(t.id))]
+      })
+      return { prev }
+    },
+    onError: (_e, _v, ctx) => ctx?.prev && qc.setQueryData(key, ctx.prev),
     onSettled: invalidate,
   })
 }

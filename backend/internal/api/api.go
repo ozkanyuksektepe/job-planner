@@ -22,9 +22,17 @@ func (a *API) Register(mux *http.ServeMux) {
 
 	mux.HandleFunc("GET /api/tasks", a.listTasks)
 	mux.HandleFunc("POST /api/tasks", a.createTask)
+	mux.HandleFunc("PUT /api/tasks/order", a.reorderTasks)
 	mux.HandleFunc("GET /api/tasks/{id}", a.getTask)
 	mux.HandleFunc("PATCH /api/tasks/{id}", a.updateTask)
 	mux.HandleFunc("DELETE /api/tasks/{id}", a.deleteTask)
+
+	mux.HandleFunc("GET /api/search", a.search)
+	mux.HandleFunc("GET /api/stats", a.stats)
+
+	mux.HandleFunc("GET /api/notes", a.listNotes)
+	mux.HandleFunc("GET /api/notes/{date}", a.getNote)
+	mux.HandleFunc("PUT /api/notes/{date}", a.putNote)
 
 	mux.HandleFunc("GET /api/projects", a.listProjects)
 	mux.HandleFunc("POST /api/projects", a.createProject)
@@ -184,6 +192,22 @@ func (a *API) updateTask(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, t)
 }
 
+// PUT /api/tasks/order {date, ids} — ids in their new order within that day.
+func (a *API) reorderTasks(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Date string  `json:"date"`
+		IDs  []int64 `json:"ids"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if err := a.store.ReorderTasks(r.Context(), in.Date, in.IDs); err != nil {
+		handleErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (a *API) deleteTask(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -285,6 +309,70 @@ func (a *API) deleteProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// GET /api/search?q=words — tasks, projects and notes containing every word.
+func (a *API) search(w http.ResponseWriter, r *http.Request) {
+	res, err := a.store.Search(r.Context(), r.URL.Query().Get("q"))
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+// GET /api/stats?today=YYYY-MM-DD&days=30 — today is the client's local date.
+func (a *API) stats(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	days := 30
+	if v := q.Get("days"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid days")
+			return
+		}
+		days = n
+	}
+	st, err := a.store.Stats(r.Context(), q.Get("today"), days)
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
+}
+
+func (a *API) listNotes(w http.ResponseWriter, r *http.Request) {
+	notes, err := a.store.ListDayNotes(r.Context())
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, notes)
+}
+
+func (a *API) getNote(w http.ResponseWriter, r *http.Request) {
+	n, err := a.store.GetDayNote(r.Context(), r.PathValue("date"))
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, n)
+}
+
+// PUT /api/notes/{date} {body} — a blank body deletes the note.
+func (a *API) putNote(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Body string `json:"body"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	n, err := a.store.PutDayNote(r.Context(), r.PathValue("date"), in.Body)
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, n)
 }
 
 func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {

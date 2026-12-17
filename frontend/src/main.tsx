@@ -9,6 +9,10 @@ import DayPage from './pages/DayPage'
 import ApprovalPage from './pages/ApprovalPage'
 import ProjectsPage from './pages/ProjectsPage'
 import ProjectPage from './pages/ProjectPage'
+import NotesPage from './pages/NotesPage'
+import SearchPage from './pages/SearchPage'
+import StatsPage from './pages/StatsPage'
+import GlobalShortcuts from './components/GlobalShortcuts'
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: true } },
@@ -18,12 +22,16 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
+        <GlobalShortcuts />
         <Routes>
           <Route path="/" element={<CalendarPage />} />
           <Route path="/gun/:date" element={<DayPage />} />
           <Route path="/onay" element={<ApprovalPage />} />
           <Route path="/projeler" element={<ProjectsPage />} />
           <Route path="/projeler/:id" element={<ProjectPage />} />
+          <Route path="/notlar" element={<NotesPage />} />
+          <Route path="/ara" element={<SearchPage />} />
+          <Route path="/istatistik" element={<StatsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
