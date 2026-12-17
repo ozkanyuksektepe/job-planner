@@ -1,11 +1,25 @@
-import { useEffect, useMemo, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ChartColumn, ChevronLeft, ChevronRight, FolderKanban, Inbox, NotebookPen, Search } from 'lucide-react'
-import { useCalendar, useDraftTasks, useProjects, useTasks } from '../lib/hooks'
+import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  pointerWithin,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragStartEvent,
+} from '@dnd-kit/core'
+import { useCalendar, useDraftTasks, useProjects, useTasks, useUpdateWithUndo } from '../lib/hooks'
 import type { Task } from '../lib/api'
 import {
   WEEKDAY_SHORT,
   addMonths,
+  formatShortDate,
+  parseKey,
   isWeekend,
   monthGrid,
   parseMonthKey,
@@ -49,6 +63,38 @@ export default function CalendarPage() {
     const m = new Map(projects?.map((p) => [p.id, p.color]))
     return (t: Task) => (t.project_id != null ? m.get(t.project_id) : undefined) ?? NO_PROJECT_COLOR
   }, [projects])
+
+  // Dragging a task label onto another day moves the task there (with undo).
+  const updateWithUndo = useUpdateWithUndo()
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
+  const [dragging, setDragging] = useState<{ task: Task; width: number } | null>(null)
+  const justDropped = useRef(false)
+  // The pointer is released over a day link: the click that follows must not open it.
+  // dnd-kit stops that click's propagation (so React never sees it) but not its default,
+  // which would reload the page on the link; a window listener added before any drag runs first.
+  useEffect(() => {
+    const block = (e: MouseEvent) => {
+      if (justDropped.current) e.preventDefault()
+    }
+    window.addEventListener('click', block, true)
+    return () => window.removeEventListener('click', block, true)
+  }, [])
+  const endDrag = () => {
+    setDragging(null)
+    setTimeout(() => (justDropped.current = false), 50)
+  }
+  const onDragStart = (e: DragStartEvent) => {
+    justDropped.current = true
+    const task = e.active.data.current?.task as Task | undefined
+    if (task) setDragging({ task, width: e.active.rect.current.initial?.width ?? 120 })
+  }
+  const onDragEnd = (e: DragEndEvent) => {
+    endDrag()
+    const task = e.active.data.current?.task as Task | undefined
+    const to = e.over?.id
+    if (!task || typeof to !== 'string' || to === task.plan_date) return
+    updateWithUndo([task], { plan_date: to }, `Taşındı: ${formatShortDate(parseKey(to)!)}`)
+  }
 
   const goMonth = (d: Date) => {
     const key = toMonthKey(d)
@@ -160,31 +206,48 @@ export default function CalendarPage() {
             ))}
           </div>
 
-          <div className="grid flex-1 grid-cols-7 grid-rows-[repeat(6,minmax(7rem,1fr))]">
-            {days.map((d, i) => {
-              const key = toKey(d)
-              return (
-                <DayCell
-                  key={key}
-                  date={d}
-                  dayKey={key}
-                  inMonth={d.getMonth() === month.getMonth()}
-                  isToday={key === today}
-                  hasNote={!!byDate.get(key)?.has_note}
-                  tasks={tasksByDate.get(key) ?? []}
-                  colorOf={colorOf}
-                  lastCol={i % 7 === 6}
-                  lastRow={i >= 35}
-                />
-              )
-            })}
-          </div>
+          <DndContext
+            sensors={sensors}
+            collisionDetection={pointerWithin}
+            onDragStart={onDragStart}
+            onDragEnd={onDragEnd}
+            onDragCancel={endDrag}
+          >
+            <div className="grid flex-1 grid-cols-7 grid-rows-[repeat(6,minmax(7rem,1fr))]">
+              {days.map((d, i) => {
+                const key = toKey(d)
+                return (
+                  <DayCell
+                    key={key}
+                    date={d}
+                    dayKey={key}
+                    inMonth={d.getMonth() === month.getMonth()}
+                    isToday={key === today}
+                    hasNote={!!byDate.get(key)?.has_note}
+                    tasks={tasksByDate.get(key) ?? []}
+                    colorOf={colorOf}
+                    lastCol={i % 7 === 6}
+                    lastRow={i >= 35}
+                    draggingId={dragging?.task.id}
+                  />
+                )
+              })}
+            </div>
+            <DragOverlay dropAnimation={null}>
+              {dragging && (
+                <div style={{ width: dragging.width }} className="flex rotate-1 rounded-[5px] bg-white shadow-pop">
+                  <TaskLabel task={dragging.task} color={colorOf(dragging.task)} faded={false} />
+                </div>
+              )}
+            </DragOverlay>
+          </DndContext>
         </div>
 
         <div className="mt-4 flex items-center gap-4">
           <ThemeToggle className="w-40 shrink-0" />
           <p className="flex flex-1 flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-zinc-400">
             <span>Bir güne tıklayarak o günün planını açın</span>
+            <span>Görevleri sürükleyip başka güne taşıyın</span>
             <span>
               <Kbd>←</Kbd> <Kbd>→</Kbd> ay değiştirir
             </span>
@@ -229,6 +292,7 @@ function DayCell({
   colorOf,
   lastCol,
   lastRow,
+  draggingId,
 }: {
   date: Date
   dayKey: string
@@ -239,7 +303,9 @@ function DayCell({
   colorOf: (t: Task) => string
   lastCol: boolean
   lastRow: boolean
+  draggingId?: number
 }) {
+  const { setNodeRef, isOver } = useDroppable({ id: dayKey })
   // Open tasks first (in the day's order), then finished ones.
   const ordered = [...tasks.filter((t) => t.status !== 'done'), ...tasks.filter((t) => t.status === 'done')]
   const shown = ordered.slice(0, MAX_LABELS)
@@ -247,7 +313,9 @@ function DayCell({
 
   return (
     <Link
+      ref={setNodeRef}
       to={`/gun/${dayKey}`}
+      draggable={false} // the browser's own link dragging would cancel label drags
       aria-label={dayKey}
       aria-current={isToday ? 'date' : undefined}
       className={cn(
@@ -262,6 +330,7 @@ function DayCell({
               ? 'bg-zinc-50/50 hover:bg-zinc-50'
               : 'hover:bg-zinc-50',
         'focus-visible:relative focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-inset',
+        isOver && draggingId != null && 'relative z-10 ring-2 ring-accent-500 ring-inset',
       )}
     >
       <div className="flex items-center justify-between px-0.5">
@@ -281,12 +350,26 @@ function DayCell({
       </div>
 
       {shown.map((t) => (
-        <TaskLabel key={t.id} task={t} color={colorOf(t)} faded={!inMonth} />
+        <DraggableLabel key={t.id} task={t} color={colorOf(t)} faded={!inMonth} hidden={t.id === draggingId} />
       ))}
       {more > 0 && (
         <span className="px-1.5 text-[11px] font-medium text-zinc-500">+{more} görev daha</span>
       )}
     </Link>
+  )
+}
+
+/** A label that can be dragged to another day. */
+function DraggableLabel({ task, color, faded, hidden }: { task: Task; color: string; faded: boolean; hidden: boolean }) {
+  const { setNodeRef, listeners } = useDraggable({ id: `task-${task.id}`, data: { task } })
+  return (
+    <div
+      ref={setNodeRef}
+      {...listeners}
+      className={cn('flex min-w-0 cursor-grab touch-none flex-col active:cursor-grabbing', hidden && 'opacity-30')}
+    >
+      <TaskLabel task={task} color={color} faded={faded} />
+    </div>
   )
 }
 

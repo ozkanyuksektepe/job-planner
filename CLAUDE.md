@@ -7,7 +7,7 @@ Bu dosya, bu repoda çalışan Claude oturumları için proje rehberidir. Kullan
 **jobPlanner**: Tek kullanıcılı, tamamen local çalışan görev planlayıcı. Login, bulut ya da deploy yok; uygulama tek binary olarak `127.0.0.1:8080` üzerinde çalışır. Arayüz Türkçe, tarihler `tr-TR`, hafta pazartesi başlar.
 
 Ekranlar:
-- `/` — ana ekran, ay takvimi: her günde ilk 3 görev proje renginde etiket olarak (açıklar önce; taslak çerçeveli, biten soluk ve üstü çizili; fazlası `+N görev daha`), not ikonu. Bugünün kutusu renkli zeminli.
+- `/` — ana ekran, ay takvimi: her günde ilk 3 görev proje renginde etiket olarak (açıklar önce; taslak çerçeveli, biten soluk ve üstü çizili; fazlası `+N görev daha`), not ikonu. Bugünün kutusu renkli zeminli. Etiket sürüklenip başka güne bırakılınca görev o güne taşınır (geri alınabilir).
 - `/gun/YYYY-MM-DD` — gün sayfası: solda menü (`Layout`), sağda içerik. Geçersiz tarih `/`'e yönlenir.
 - `/onay` — tüm taslak görevler (tarihi geçmiş / bugün / yaklaşan / tarihsiz), tek tek veya "Tümünü onayla".
 - `/projeler` — proje kartları (ilerleme, onay bekleyen, aktif); arşivlenenler ayrı bölümde. `/projeler/:id` — proje detayı: düzenle, arşivle, sil (görevler silinmez, projesiz kalır); görevler "Onay bekleyen / Aktif / Kapananlar".
@@ -68,6 +68,8 @@ frontend/ (Vite + React 19 + TS + Tailwind v4 + TanStack Query + react-router)
   src/components/TaskSection.tsx başlıklı görev listesi; QuickAdd.tsx (date/projectId verilmezse seçici gösterir); DayTasks, Progress
   src/components/Modal.tsx       native <dialog> + ConfirmModal; ProjectDialog.tsx proje oluştur/düzenle
   src/components/SortableTaskItem.tsx  @dnd-kit ile sürüklenebilir satır (TaskSection'a onReorder verilince)
+                             Takvimde günler arası sürükleme CalendarPage'de (useDraggable/useDroppable, pointerWithin). dnd-kit
+                             bırakmadan sonraki tıklamanın yayılmasını durdurur ama varsayılanını değil: window capture dinleyicisi engeller
   src/components/DayNote.tsx, CompletedChart.tsx, Highlight.tsx, GlobalShortcuts.tsx
 ```
 
