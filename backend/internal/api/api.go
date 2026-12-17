@@ -82,12 +82,15 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
 }
 
-// GET /api/tasks?date=YYYY-MM-DD&project_id=N&status=draft (at least one)
+// GET /api/tasks?date=YYYY-MM-DD&from=&to=&project_id=N&status=draft (at least one; from and to together)
 func (a *API) listTasks(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	var f store.TaskFilter
 	if v := q.Get("date"); v != "" {
 		f.Date = &v
+	}
+	if from, to := q.Get("from"), q.Get("to"); from != "" || to != "" {
+		f.From, f.To = &from, &to
 	}
 	if v := q.Get("status"); v != "" {
 		f.Status = &v

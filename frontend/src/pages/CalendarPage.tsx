@@ -1,7 +1,8 @@
 import { useEffect, useMemo, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ChartColumn, ChevronLeft, ChevronRight, FolderKanban, Inbox, NotebookPen, Search } from 'lucide-react'
-import { useCalendar, useDraftTasks } from '../lib/hooks'
+import { useCalendar, useDraftTasks, useProjects, useTasks } from '../lib/hooks'
+import type { Task } from '../lib/api'
 import {
   WEEKDAY_SHORT,
   addMonths,
@@ -15,6 +16,7 @@ import {
 import Logo from '../components/Logo'
 import ThemeToggle from '../components/ThemeToggle'
 import { cn, Kbd } from '../components/ui'
+import { STATUS_LABEL } from '../lib/tasks'
 
 const monthNameFmt = new Intl.DateTimeFormat('tr-TR', { month: 'long' })
 
@@ -33,6 +35,20 @@ export default function CalendarPage() {
   const { data: summary } = useCalendar(from, to)
   const { data: drafts } = useDraftTasks()
   const byDate = useMemo(() => new Map(summary?.map((s) => [s.date, s])), [summary])
+  const { data: rangeTasks } = useTasks({ from, to })
+  const { data: projects } = useProjects()
+  const tasksByDate = useMemo(() => {
+    const m = new Map<string, Task[]>()
+    for (const t of rangeTasks ?? []) {
+      if (t.status === 'cancelled' || !t.plan_date) continue
+      m.set(t.plan_date, [...(m.get(t.plan_date) ?? []), t])
+    }
+    return m
+  }, [rangeTasks])
+  const colorOf = useMemo(() => {
+    const m = new Map(projects?.map((p) => [p.id, p.color]))
+    return (t: Task) => (t.project_id != null ? m.get(t.project_id) : undefined) ?? NO_PROJECT_COLOR
+  }, [projects])
 
   const goMonth = (d: Date) => {
     const key = toMonthKey(d)
@@ -93,8 +109,9 @@ export default function CalendarPage() {
         </div>
       </header>
 
-      <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col px-4 pt-8 pb-6 sm:px-8">
-        <div className="mb-5 flex items-end gap-4">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="mx-auto flex min-h-full w-full max-w-6xl flex-col px-4 pt-8 pb-5 sm:px-8">
+        <div className="mb-6 flex items-end gap-4">
           <h1 className="mr-auto text-3xl font-semibold tracking-tight text-zinc-900 capitalize">
             {monthNameFmt.format(month)} <span className="font-normal text-zinc-400">{month.getFullYear()}</span>
           </h1>
@@ -127,14 +144,15 @@ export default function CalendarPage() {
           </div>
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-zinc-200/80 bg-white shadow-card">
-          <div className="grid grid-cols-7 border-b border-zinc-200/70">
+        <div className="flex flex-1 flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white">
+          <div className="grid grid-cols-7 border-b border-zinc-200 bg-zinc-50">
             {WEEKDAY_SHORT.map((w, i) => (
               <div
                 key={w}
                 className={cn(
-                  'px-3 py-2.5 text-[11px] font-semibold tracking-wider uppercase',
-                  i >= 5 ? 'text-zinc-300' : 'text-zinc-400',
+                  'px-3 py-2 text-xs font-medium',
+                  i < 6 && 'border-r border-zinc-200',
+                  i >= 5 ? 'text-zinc-400' : 'text-zinc-500',
                 )}
               >
                 {w}
@@ -142,76 +160,28 @@ export default function CalendarPage() {
             ))}
           </div>
 
-          <div className="grid flex-1 grid-cols-7 grid-rows-6">
+          <div className="grid flex-1 grid-cols-7 grid-rows-[repeat(6,minmax(7rem,1fr))]">
             {days.map((d, i) => {
               const key = toKey(d)
-              const inMonth = d.getMonth() === month.getMonth()
-              const isToday = key === today
-              const s = byDate.get(key)
-              const pct = s && s.total > 0 ? (s.done / s.total) * 100 : 0
-              const allDone = s && s.total > 0 && s.done === s.total
-
               return (
-                <Link
+                <DayCell
                   key={key}
-                  to={`/gun/${key}`}
-                  className={cn(
-                    'group relative flex min-h-24 flex-col border-zinc-100 p-2.5 outline-none transition-colors',
-                    i % 7 !== 6 && 'border-r',
-                    i < 35 && 'border-b',
-                    inMonth && isWeekend(d) && 'bg-zinc-50/50',
-                    !inMonth && 'bg-zinc-50/80',
-                    'hover:bg-zinc-50 focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-inset',
-                  )}
-                  aria-label={key}
-                  aria-current={isToday ? 'date' : undefined}
-                >
-                  <div className="flex items-start justify-between">
-                    <span
-                      className={cn(
-                        'flex size-7 items-center justify-center rounded-full text-[13px] tabular-nums',
-                        isToday
-                          ? 'bg-accent-600 font-semibold text-on-color shadow-xs'
-                          : inMonth
-                            ? 'font-medium text-zinc-700 group-hover:bg-white group-hover:shadow-xs'
-                            : 'text-zinc-300',
-                      )}
-                    >
-                      {d.getDate()}
-                    </span>
-                    {s?.has_note && (
-                      <NotebookPen
-                        className={cn('mt-1.5 mr-0.5 size-3.5 text-zinc-400', !inMonth && 'opacity-50')}
-                        aria-label="Not var"
-                      />
-                    )}
-                  </div>
-
-                  {s && s.total > 0 && (
-                    <div className={cn('mt-auto px-0.5', !inMonth && 'opacity-50')}>
-                      <div
-                        className={cn(
-                          'mb-1 text-[11px] tabular-nums',
-                          allDone ? 'font-medium text-emerald-600' : 'text-zinc-500',
-                        )}
-                      >
-                        {s.done}/{s.total} görev
-                      </div>
-                      <div className="h-1 overflow-hidden rounded-full bg-zinc-100">
-                        <div
-                          className={cn('h-full rounded-full', allDone ? 'bg-emerald-500' : 'bg-accent-500')}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
-                  )}
-                </Link>
+                  date={d}
+                  dayKey={key}
+                  inMonth={d.getMonth() === month.getMonth()}
+                  isToday={key === today}
+                  hasNote={!!byDate.get(key)?.has_note}
+                  tasks={tasksByDate.get(key) ?? []}
+                  colorOf={colorOf}
+                  lastCol={i % 7 === 6}
+                  lastRow={i >= 35}
+                />
               )
             })}
           </div>
         </div>
 
-        <div className="mt-2 flex items-center gap-4">
+        <div className="mt-4 flex items-center gap-4">
           <ThemeToggle className="w-40 shrink-0" />
           <p className="flex flex-1 flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-zinc-400">
             <span>Bir güne tıklayarak o günün planını açın</span>
@@ -225,6 +195,7 @@ export default function CalendarPage() {
           {/* balances the toggle so the hints stay centered */}
           <span className="hidden w-40 shrink-0 md:block" aria-hidden />
         </div>
+      </div>
       </div>
     </div>
   )
@@ -241,5 +212,103 @@ function TopLink({ to, icon, label, children }: { to: string; icon: ReactNode; l
       {icon}
       <span className="hidden items-center gap-1.5 lg:inline-flex">{children}</span>
     </Link>
+  )
+}
+
+/** Label color for tasks without a project. */
+const NO_PROJECT_COLOR = '#a1a1aa'
+const MAX_LABELS = 3
+
+function DayCell({
+  date,
+  dayKey,
+  inMonth,
+  isToday,
+  hasNote,
+  tasks,
+  colorOf,
+  lastCol,
+  lastRow,
+}: {
+  date: Date
+  dayKey: string
+  inMonth: boolean
+  isToday: boolean
+  hasNote: boolean
+  tasks: Task[]
+  colorOf: (t: Task) => string
+  lastCol: boolean
+  lastRow: boolean
+}) {
+  // Open tasks first (in the day's order), then finished ones.
+  const ordered = [...tasks.filter((t) => t.status !== 'done'), ...tasks.filter((t) => t.status === 'done')]
+  const shown = ordered.slice(0, MAX_LABELS)
+  const more = ordered.length - shown.length
+
+  return (
+    <Link
+      to={`/gun/${dayKey}`}
+      aria-label={dayKey}
+      aria-current={isToday ? 'date' : undefined}
+      className={cn(
+        'flex min-w-0 flex-col gap-1 border-zinc-200 p-1.5 outline-none transition-colors',
+        !lastCol && 'border-r',
+        !lastRow && 'border-b',
+        isToday
+          ? 'bg-accent-50'
+          : !inMonth
+            ? 'bg-zinc-50/80 hover:bg-zinc-100/70'
+            : isWeekend(date)
+              ? 'bg-zinc-50/50 hover:bg-zinc-50'
+              : 'hover:bg-zinc-50',
+        'focus-visible:relative focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-inset',
+      )}
+    >
+      <div className="flex items-center justify-between px-0.5">
+        <span
+          className={cn(
+            'flex size-7 items-center justify-center rounded-full text-sm tabular-nums',
+            isToday
+              ? 'bg-accent-600 font-semibold text-on-color'
+              : inMonth
+                ? 'font-medium text-zinc-800'
+                : 'text-zinc-400',
+          )}
+        >
+          {date.getDate()}
+        </span>
+        {hasNote && <NotebookPen className="mr-1 size-3.5 text-zinc-400" aria-label="Not var" />}
+      </div>
+
+      {shown.map((t) => (
+        <TaskLabel key={t.id} task={t} color={colorOf(t)} faded={!inMonth} />
+      ))}
+      {more > 0 && (
+        <span className="px-1.5 text-[11px] font-medium text-zinc-500">+{more} görev daha</span>
+      )}
+    </Link>
+  )
+}
+
+/** A task as a small colored strip in the project's color; drafts are outlined, done ones faded. */
+function TaskLabel({ task, color, faded }: { task: Task; color: string; faded: boolean }) {
+  const done = task.status === 'done'
+  const draft = task.status === 'draft'
+  return (
+    <span
+      title={`${task.title} · ${STATUS_LABEL[task.status]}`}
+      className={cn(
+        'truncate rounded-[5px] border-l-[3px] py-0.5 pr-1.5 pl-1.5 text-[11.5px] leading-4 font-medium',
+        done ? 'text-zinc-400 line-through decoration-zinc-400/60' : 'text-zinc-800',
+        (done || faded) && 'opacity-60',
+      )}
+      style={{
+        borderLeftColor: color,
+        backgroundColor: draft ? 'transparent' : `color-mix(in srgb, ${color} ${done ? 8 : 16}%, transparent)`,
+        boxShadow: draft ? `inset 0 0 0 1px color-mix(in srgb, ${color} 45%, transparent)` : undefined,
+      }}
+    >
+      {task.title}
+    </span>
   )
 }

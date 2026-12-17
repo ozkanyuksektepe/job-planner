@@ -83,3 +83,33 @@ func equal(a, b []string) bool {
 	}
 	return true
 }
+
+func TestListTasksDateRange(t *testing.T) {
+	ctx := context.Background()
+	s := newTestStore(t)
+	for _, d := range []string{"2026-11-30", "2026-12-01", "2026-12-31", "2027-01-01"} {
+		d := d
+		if _, err := s.CreateTask(ctx, NewTask{Title: d, PlanDate: &d}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.CreateTask(ctx, NewTask{Title: "undated"}); err != nil {
+		t.Fatal(err)
+	}
+
+	from, to := "2026-12-01", "2026-12-31"
+	list, err := s.ListTasks(ctx, TaskFilter{From: &from, To: &to})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := titles(list), []string{"2026-12-01", "2026-12-31"}; !equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+
+	if _, err := s.ListTasks(ctx, TaskFilter{From: &from}); err == nil {
+		t.Fatal("from without to: want error")
+	}
+	if _, err := s.ListTasks(ctx, TaskFilter{From: &to, To: &from}); err == nil {
+		t.Fatal("to before from: want error")
+	}
+}

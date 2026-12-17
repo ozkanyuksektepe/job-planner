@@ -7,7 +7,7 @@ Bu dosya, bu repoda çalışan Claude oturumları için proje rehberidir. Kullan
 **jobPlanner**: Tek kullanıcılı, tamamen local çalışan görev planlayıcı. Login, bulut ya da deploy yok; uygulama tek binary olarak `127.0.0.1:8080` üzerinde çalışır. Arayüz Türkçe, tarihler `tr-TR`, hafta pazartesi başlar.
 
 Ekranlar:
-- `/` — ana ekran, ay takvimi. Bugün vurgulu, günlerde görev sayacı (`done/total`). Gösterilen ay `?ay=YYYY-MM` ile adreste tutulur (yoksa içinde bulunulan ay).
+- `/` — ana ekran, ay takvimi: her günde ilk 3 görev proje renginde etiket olarak (açıklar önce; taslak çerçeveli, biten soluk ve üstü çizili; fazlası `+N görev daha`), not ikonu. Bugünün kutusu renkli zeminli.
 - `/gun/YYYY-MM-DD` — gün sayfası: solda menü (`Layout`), sağda içerik. Geçersiz tarih `/`'e yönlenir.
 - `/onay` — tüm taslak görevler (tarihi geçmiş / bugün / yaklaşan / tarihsiz), tek tek veya "Tümünü onayla".
 - `/projeler` — proje kartları (ilerleme, onay bekleyen, aktif); arşivlenenler ayrı bölümde. `/projeler/:id` — proje detayı: düzenle, arşivle, sil (görevler silinmez, projesiz kalır); görevler "Onay bekleyen / Aktif / Kapananlar".
@@ -69,7 +69,7 @@ frontend/ (Vite + React 19 + TS + Tailwind v4 + TanStack Query + react-router)
 API:
 - `GET /api/health`
 - `GET /api/calendar?from=YYYY-MM-DD&to=YYYY-MM-DD` → `[{date,total,done}]` (iptal edilenler sayılmaz, boş günler dönmez)
-- `GET /api/tasks?date=&project_id=&status=` → en az bir filtre zorunlu; sıralama: tarihliler gün sırasıyla, sonra tarihsizler
+- `GET /api/tasks?date=&from=&to=&project_id=&status=` → en az bir filtre zorunlu (`from`/`to` birlikte, plan_date aralığı); sıralama: tarihliler gün sırasıyla, sonra tarihsizler
 - `POST /api/tasks` `{title, plan_date, project_id?, description?, status?, priority?}` → 201
 - `GET|PATCH|DELETE /api/tasks/{id}` — PATCH kısmi: `project_id, title, description, status, priority, plan_date` (`null` temizler); bilinmeyen alan 400
 - `PUT /api/tasks/order` `{date, ids}` → o günün sırası (listelenmeyenler sonra gelir). Gün listesi en yeni görev üstte olacak şekilde sıralıdır: yeni görev ve başka güne taşınan görev günün en üstüne eklenir (`firstSortOrder`).

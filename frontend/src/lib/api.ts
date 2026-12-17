@@ -44,6 +44,9 @@ export type TaskPatch = Partial<
 /** At least one field must be set. */
 export type TaskFilter = {
   date?: string
+  /** plan_date within [from, to]; give both. */
+  from?: string
+  to?: string
   project_id?: number
   status?: TaskStatus
 }
@@ -100,6 +103,10 @@ export const api = {
   tasks: (f: TaskFilter) => {
     const q = new URLSearchParams()
     if (f.date) q.set('date', f.date)
+    if (f.from && f.to) {
+      q.set('from', f.from)
+      q.set('to', f.to)
+    }
     if (f.project_id != null) q.set('project_id', String(f.project_id))
     if (f.status) q.set('status', f.status)
     return request<Task[]>(`/api/tasks?${q}`)

@@ -28,6 +28,9 @@ export const qk = {
 /** Whether a task belongs in a list loaded with filter f. */
 function matches(t: Task, f: TaskFilter): boolean {
   if (f.date !== undefined && t.plan_date !== f.date) return false
+  if (f.from !== undefined && f.to !== undefined) {
+    if (t.plan_date == null || t.plan_date < f.from || t.plan_date > f.to) return false
+  }
   if (f.project_id !== undefined && t.project_id !== f.project_id) return false
   if (f.status !== undefined && t.status !== f.status) return false
   return true

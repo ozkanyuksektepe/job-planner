@@ -74,6 +74,7 @@ func scanTask(row interface{ Scan(...any) error }) (Task, error) {
 // TaskFilter narrows ListTasks; at least one field must be set.
 type TaskFilter struct {
 	Date      *string // plan_date equals
+	From, To  *string // plan_date within [From, To]; both or neither
 	ProjectID *int64
 	Status    *string
 }
@@ -90,6 +91,22 @@ func (s *Store) ListTasks(ctx context.Context, f TaskFilter) ([]Task, error) {
 		where = append(where, "plan_date = ?")
 		args = append(args, *f.Date)
 	}
+	if f.From != nil || f.To != nil {
+		if f.From == nil || f.To == nil {
+			return nil, &ValidationError{"from and to go together"}
+		}
+		if err := validDate(*f.From); err != nil {
+			return nil, err
+		}
+		if err := validDate(*f.To); err != nil {
+			return nil, err
+		}
+		if *f.To < *f.From {
+			return nil, &ValidationError{"to is before from"}
+		}
+		where = append(where, "plan_date BETWEEN ? AND ?")
+		args = append(args, *f.From, *f.To)
+	}
 	if f.ProjectID != nil {
 		where = append(where, "project_id = ?")
 		args = append(args, *f.ProjectID)
@@ -102,7 +119,7 @@ func (s *Store) ListTasks(ctx context.Context, f TaskFilter) ([]Task, error) {
 		args = append(args, *f.Status)
 	}
 	if len(where) == 0 {
-		return nil, &ValidationError{"give at least one filter: date, project_id or status"}
+		return nil, &ValidationError{"give at least one filter: date, from/to, project_id or status"}
 	}
 
 	rows, err := s.db.QueryContext(ctx, `SELECT `+taskColumns+` FROM tasks WHERE `+strings.Join(where, " AND ")+`
