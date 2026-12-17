@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import Layout, { DAY_NAV } from '../components/Layout'
+import Layout from '../components/Layout'
 import DayTasks from '../components/DayTasks'
 import { QUICK_ADD_ID } from '../components/QuickAdd'
 import {
@@ -47,7 +47,7 @@ export default function DayPage() {
   const calendarHref = monthKey === todayKey().slice(0, 7) ? '/' : `/?ay=${monthKey}`
 
   return (
-    <Layout calendarHref={calendarHref} active="plan" nav={DAY_NAV}>
+    <Layout calendarHref={calendarHref} active="day" dayKey={key}>
       <div className="mx-auto max-w-3xl px-6 py-8 sm:px-10">
         <header className="mb-6 flex flex-wrap items-center gap-4">
           <div className="mr-auto">

@@ -6,6 +6,9 @@ import '@fontsource-variable/inter'
 import './index.css'
 import CalendarPage from './pages/CalendarPage'
 import DayPage from './pages/DayPage'
+import ApprovalPage from './pages/ApprovalPage'
+import ProjectsPage from './pages/ProjectsPage'
+import ProjectPage from './pages/ProjectPage'
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: true } },
@@ -18,6 +21,9 @@ createRoot(document.getElementById('root')!).render(
         <Routes>
           <Route path="/" element={<CalendarPage />} />
           <Route path="/gun/:date" element={<DayPage />} />
+          <Route path="/onay" element={<ApprovalPage />} />
+          <Route path="/projeler" element={<ProjectsPage />} />
+          <Route path="/projeler/:id" element={<ProjectPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>

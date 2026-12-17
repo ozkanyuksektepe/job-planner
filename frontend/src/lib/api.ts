@@ -23,13 +23,37 @@ export type Task = {
 
 export type NewTask = {
   title: string
+  project_id?: number | null
   plan_date: string | null
   description?: string
   status?: TaskStatus
   priority?: number
 }
 
-export type TaskPatch = Partial<Pick<Task, 'title' | 'description' | 'status' | 'priority' | 'plan_date'>>
+export type TaskPatch = Partial<
+  Pick<Task, 'project_id' | 'title' | 'description' | 'status' | 'priority' | 'plan_date'>
+>
+
+/** At least one field must be set. */
+export type TaskFilter = {
+  date?: string
+  project_id?: number
+  status?: TaskStatus
+}
+
+export type Project = {
+  id: number
+  name: string
+  description: string
+  color: string
+  archived: boolean
+  created_at: string
+  updated_at: string
+  stats: { total: number; done: number; draft: number; open: number }
+}
+
+export type NewProject = { name: string; description?: string; color?: string }
+export type ProjectPatch = Partial<Pick<Project, 'name' | 'description' | 'color' | 'archived'>>
 
 export class ApiError extends Error {
   status: number
@@ -56,9 +80,23 @@ export const api = {
   calendar: (from: string, to: string) =>
     request<DaySummary[]>(`/api/calendar?from=${from}&to=${to}`),
 
-  tasksByDate: (date: string) => request<Task[]>(`/api/tasks?date=${date}`),
+  tasks: (f: TaskFilter) => {
+    const q = new URLSearchParams()
+    if (f.date) q.set('date', f.date)
+    if (f.project_id != null) q.set('project_id', String(f.project_id))
+    if (f.status) q.set('status', f.status)
+    return request<Task[]>(`/api/tasks?${q}`)
+  },
   createTask: (t: NewTask) => request<Task>('/api/tasks', { method: 'POST', body: JSON.stringify(t) }),
   updateTask: (id: number, patch: TaskPatch) =>
     request<Task>(`/api/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   deleteTask: (id: number) => request<void>(`/api/tasks/${id}`, { method: 'DELETE' }),
+
+  projects: () => request<Project[]>('/api/projects'),
+  project: (id: number) => request<Project>(`/api/projects/${id}`),
+  createProject: (p: NewProject) =>
+    request<Project>('/api/projects', { method: 'POST', body: JSON.stringify(p) }),
+  updateProject: (id: number, patch: ProjectPatch) =>
+    request<Project>(`/api/projects/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  deleteProject: (id: number) => request<void>(`/api/projects/${id}`, { method: 'DELETE' }),
 }

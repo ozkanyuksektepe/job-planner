@@ -77,3 +77,11 @@ export function relativeDayLabel(d: Date): string | null {
   if (diff === -1) return 'Dün'
   return null
 }
+
+const shortFmt = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', weekday: 'short' })
+const shortYearFmt = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' })
+
+/** "20 Ara Paz", or "20 Ara 2027" outside the current year. */
+export function formatShortDate(d: Date): string {
+  return d.getFullYear() === new Date().getFullYear() ? shortFmt.format(d) : shortYearFmt.format(d)
+}

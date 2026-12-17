@@ -25,6 +25,12 @@ func (a *API) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/tasks/{id}", a.getTask)
 	mux.HandleFunc("PATCH /api/tasks/{id}", a.updateTask)
 	mux.HandleFunc("DELETE /api/tasks/{id}", a.deleteTask)
+
+	mux.HandleFunc("GET /api/projects", a.listProjects)
+	mux.HandleFunc("POST /api/projects", a.createProject)
+	mux.HandleFunc("GET /api/projects/{id}", a.getProject)
+	mux.HandleFunc("PATCH /api/projects/{id}", a.updateProject)
+	mux.HandleFunc("DELETE /api/projects/{id}", a.deleteProject)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "unknown endpoint")
 	})
@@ -68,9 +74,25 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
 }
 
-// GET /api/tasks?date=YYYY-MM-DD
+// GET /api/tasks?date=YYYY-MM-DD&project_id=N&status=draft (at least one)
 func (a *API) listTasks(w http.ResponseWriter, r *http.Request) {
-	tasks, err := a.store.TasksByDate(r.Context(), r.URL.Query().Get("date"))
+	q := r.URL.Query()
+	var f store.TaskFilter
+	if v := q.Get("date"); v != "" {
+		f.Date = &v
+	}
+	if v := q.Get("status"); v != "" {
+		f.Status = &v
+	}
+	if v := q.Get("project_id"); v != "" {
+		id, err := strconv.ParseInt(v, 10, 64)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid project_id")
+			return
+		}
+		f.ProjectID = &id
+	}
+	tasks, err := a.store.ListTasks(r.Context(), f)
 	if err != nil {
 		handleErr(w, err)
 		return
@@ -94,6 +116,7 @@ func (a *API) getTask(w http.ResponseWriter, r *http.Request) {
 // POST /api/tasks {title, description?, status?, priority?, plan_date?}
 func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 	var in struct {
+		ProjectID   *int64  `json:"project_id"`
 		Title       string  `json:"title"`
 		Description string  `json:"description"`
 		Status      string  `json:"status"`
@@ -104,7 +127,7 @@ func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, err := a.store.CreateTask(r.Context(), store.NewTask{
-		Title: in.Title, Description: in.Description, Status: in.Status,
+		ProjectID: in.ProjectID, Title: in.Title, Description: in.Description, Status: in.Status,
 		Priority: in.Priority, PlanDate: in.PlanDate,
 	})
 	if err != nil {
@@ -114,7 +137,7 @@ func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, t)
 }
 
-// PATCH /api/tasks/{id} with any of: title, description, status, priority, plan_date (null clears it).
+// PATCH /api/tasks/{id} with any of: project_id (null clears it), title, description, status, priority, plan_date (null clears it).
 func (a *API) updateTask(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -129,6 +152,9 @@ func (a *API) updateTask(w http.ResponseWriter, r *http.Request) {
 	for key, val := range raw {
 		var err error
 		switch key {
+		case "project_id":
+			p.SetProjectID = true
+			err = json.Unmarshal(val, &p.ProjectID)
 		case "title":
 			err = json.Unmarshal(val, &p.Title)
 		case "description":
@@ -164,6 +190,97 @@ func (a *API) deleteTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := a.store.DeleteTask(r.Context(), id); err != nil {
+		handleErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *API) listProjects(w http.ResponseWriter, r *http.Request) {
+	ps, err := a.store.ListProjects(r.Context())
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, ps)
+}
+
+func (a *API) getProject(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	p, err := a.store.GetProject(r.Context(), id)
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, p)
+}
+
+// POST /api/projects {name, description?, color?}
+func (a *API) createProject(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Name        string `json:"name"`
+		Description string `json:"description"`
+		Color       string `json:"color"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	p, err := a.store.CreateProject(r.Context(), in.Name, in.Description, in.Color)
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, p)
+}
+
+// PATCH /api/projects/{id} with any of: name, description, color, archived.
+func (a *API) updateProject(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var raw map[string]json.RawMessage
+	if !decode(w, r, &raw) {
+		return
+	}
+	var p store.ProjectPatch
+	for key, val := range raw {
+		var err error
+		switch key {
+		case "name":
+			err = json.Unmarshal(val, &p.Name)
+		case "description":
+			err = json.Unmarshal(val, &p.Description)
+		case "color":
+			err = json.Unmarshal(val, &p.Color)
+		case "archived":
+			err = json.Unmarshal(val, &p.Archived)
+		default:
+			writeError(w, http.StatusBadRequest, "unknown field: "+key)
+			return
+		}
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid value for "+key)
+			return
+		}
+	}
+	proj, err := a.store.UpdateProject(r.Context(), id, p)
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, proj)
+}
+
+func (a *API) deleteProject(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if err := a.store.DeleteProject(r.Context(), id); err != nil {
 		handleErr(w, err)
 		return
 	}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { CalendarCheck, ChevronLeft, ChevronRight } from 'lucide-react'
-import { useCalendar } from '../lib/hooks'
+import { CalendarCheck, ChevronLeft, ChevronRight, FolderKanban, Inbox } from 'lucide-react'
+import { useCalendar, useDraftTasks } from '../lib/hooks'
 import {
   WEEKDAY_SHORT,
   addMonths,
@@ -27,6 +27,7 @@ export default function CalendarPage() {
   const to = toKey(days[days.length - 1])
 
   const { data: summary } = useCalendar(from, to)
+  const { data: drafts } = useDraftTasks()
   const byDate = useMemo(() => new Map(summary?.map((s) => [s.date, s])), [summary])
 
   const goMonth = (d: Date) => {
@@ -50,9 +51,32 @@ export default function CalendarPage() {
   return (
     <div className="mx-auto flex h-full max-w-6xl flex-col px-4 py-6 sm:px-8">
       <header className="mb-5 flex flex-wrap items-center gap-3">
-        <div className="mr-auto flex items-center gap-2.5">
-          <CalendarCheck className="size-7 text-indigo-600" />
-          <span className="text-lg font-semibold tracking-tight text-slate-900">jobPlanner</span>
+        <div className="mr-auto flex items-center gap-5">
+          <div className="flex items-center gap-2.5">
+            <CalendarCheck className="size-7 text-indigo-600" />
+            <span className="text-lg font-semibold tracking-tight text-slate-900">jobPlanner</span>
+          </div>
+          <nav className="flex items-center gap-1 text-sm font-medium">
+            <Link
+              to="/onay"
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-slate-600 hover:bg-white hover:text-slate-900 hover:shadow-sm"
+            >
+              <Inbox className="size-4" />
+              Onay bekleyenler
+              {!!drafts?.length && (
+                <span className="rounded-full bg-amber-100 px-1.5 text-xs font-semibold text-amber-700">
+                  {drafts.length}
+                </span>
+              )}
+            </Link>
+            <Link
+              to="/projeler"
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-slate-600 hover:bg-white hover:text-slate-900 hover:shadow-sm"
+            >
+              <FolderKanban className="size-4" />
+              Projeler
+            </Link>
+          </nav>
         </div>
 
         <h1 className="order-last w-full text-2xl font-semibold capitalize text-slate-900 sm:order-none sm:w-auto sm:min-w-56 sm:text-center">

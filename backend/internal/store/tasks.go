@@ -41,16 +41,19 @@ type Task struct {
 // TaskPatch lists the fields to change; nil means "leave as is".
 // PlanDate uses SetPlanDate so that it can be cleared (set to NULL).
 type TaskPatch struct {
-	Title       *string
-	Description *string
-	Status      *string
-	Priority    *int
-	SetPlanDate bool
-	PlanDate    *string
+	SetProjectID bool
+	ProjectID    *int64
+	Title        *string
+	Description  *string
+	Status       *string
+	Priority     *int
+	SetPlanDate  bool
+	PlanDate     *string
 }
 
 // NewTask is the input for CreateTask.
 type NewTask struct {
+	ProjectID   *int64
 	Title       string
 	Description string
 	Status      string // empty means draft
@@ -68,13 +71,41 @@ func scanTask(row interface{ Scan(...any) error }) (Task, error) {
 	return t, err
 }
 
-// TasksByDate returns the tasks planned for one day, in creation order.
-func (s *Store) TasksByDate(ctx context.Context, date string) ([]Task, error) {
-	if err := validDate(date); err != nil {
-		return nil, err
+// TaskFilter narrows ListTasks; at least one field must be set.
+type TaskFilter struct {
+	Date      *string // plan_date equals
+	ProjectID *int64
+	Status    *string
+}
+
+// ListTasks returns matching tasks: dated ones by day, then undated, each in creation order.
+func (s *Store) ListTasks(ctx context.Context, f TaskFilter) ([]Task, error) {
+	var where []string
+	var args []any
+	if f.Date != nil {
+		if err := validDate(*f.Date); err != nil {
+			return nil, err
+		}
+		where = append(where, "plan_date = ?")
+		args = append(args, *f.Date)
 	}
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT `+taskColumns+` FROM tasks WHERE plan_date = ? ORDER BY sort_order, id`, date)
+	if f.ProjectID != nil {
+		where = append(where, "project_id = ?")
+		args = append(args, *f.ProjectID)
+	}
+	if f.Status != nil {
+		if !validStatus(*f.Status) {
+			return nil, &ValidationError{"invalid status: " + *f.Status}
+		}
+		where = append(where, "status = ?")
+		args = append(args, *f.Status)
+	}
+	if len(where) == 0 {
+		return nil, &ValidationError{"give at least one filter: date, project_id or status"}
+	}
+
+	rows, err := s.db.QueryContext(ctx, `SELECT `+taskColumns+` FROM tasks WHERE `+strings.Join(where, " AND ")+`
+		ORDER BY plan_date IS NULL, plan_date, sort_order, id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -101,6 +132,7 @@ func (s *Store) GetTask(ctx context.Context, id int64) (Task, error) {
 
 func (s *Store) CreateTask(ctx context.Context, in NewTask) (Task, error) {
 	t := Task{
+		ProjectID:   in.ProjectID,
 		Title:       strings.TrimSpace(in.Title),
 		Description: in.Description,
 		Status:      in.Status,
@@ -110,16 +142,16 @@ func (s *Store) CreateTask(ctx context.Context, in NewTask) (Task, error) {
 	if t.Status == "" {
 		t.Status = StatusDraft
 	}
-	if err := validateTask(&t); err != nil {
+	if err := s.validateTask(ctx, &t); err != nil {
 		return Task{}, err
 	}
 	now := nowUTC()
 	applyStatusTimestamps(&t, now)
 
 	res, err := s.db.ExecContext(ctx, `
-		INSERT INTO tasks (title, description, status, priority, plan_date, approved_at, completed_at, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		t.Title, t.Description, t.Status, t.Priority, t.PlanDate, t.ApprovedAt, t.CompletedAt, now, now)
+		INSERT INTO tasks (project_id, title, description, status, priority, plan_date, approved_at, completed_at, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		t.ProjectID, t.Title, t.Description, t.Status, t.Priority, t.PlanDate, t.ApprovedAt, t.CompletedAt, now, now)
 	if err != nil {
 		return Task{}, err
 	}
@@ -134,6 +166,9 @@ func (s *Store) UpdateTask(ctx context.Context, id int64, p TaskPatch) (Task, er
 	t, err := s.GetTask(ctx, id)
 	if err != nil {
 		return Task{}, err
+	}
+	if p.SetProjectID {
+		t.ProjectID = p.ProjectID
 	}
 	if p.Title != nil {
 		t.Title = strings.TrimSpace(*p.Title)
@@ -150,17 +185,17 @@ func (s *Store) UpdateTask(ctx context.Context, id int64, p TaskPatch) (Task, er
 	if p.SetPlanDate {
 		t.PlanDate = p.PlanDate
 	}
-	if err := validateTask(&t); err != nil {
+	if err := s.validateTask(ctx, &t); err != nil {
 		return Task{}, err
 	}
 	now := nowUTC()
 	applyStatusTimestamps(&t, now)
 
 	_, err = s.db.ExecContext(ctx, `
-		UPDATE tasks SET title = ?, description = ?, status = ?, priority = ?, plan_date = ?,
+		UPDATE tasks SET project_id = ?, title = ?, description = ?, status = ?, priority = ?, plan_date = ?,
 		       approved_at = ?, completed_at = ?, updated_at = ?
 		WHERE id = ?`,
-		t.Title, t.Description, t.Status, t.Priority, t.PlanDate, t.ApprovedAt, t.CompletedAt, now, id)
+		t.ProjectID, t.Title, t.Description, t.Status, t.Priority, t.PlanDate, t.ApprovedAt, t.CompletedAt, now, id)
 	if err != nil {
 		return Task{}, err
 	}
@@ -178,7 +213,15 @@ func (s *Store) DeleteTask(ctx context.Context, id int64) error {
 	return nil
 }
 
-func validateTask(t *Task) error {
+func validStatus(s string) bool {
+	switch s {
+	case StatusDraft, StatusApproved, StatusInProgress, StatusDone, StatusCancelled:
+		return true
+	}
+	return false
+}
+
+func (s *Store) validateTask(ctx context.Context, t *Task) error {
 	if t.Title == "" {
 		return &ValidationError{"title is required"}
 	}
@@ -188,9 +231,7 @@ func validateTask(t *Task) error {
 	if len(t.Description) > maxDescLength {
 		return &ValidationError{"description is too long"}
 	}
-	switch t.Status {
-	case StatusDraft, StatusApproved, StatusInProgress, StatusDone, StatusCancelled:
-	default:
+	if !validStatus(t.Status) {
 		return &ValidationError{"invalid status: " + t.Status}
 	}
 	if t.Priority < 0 || t.Priority > MaxPriority {
@@ -199,6 +240,15 @@ func validateTask(t *Task) error {
 	if t.PlanDate != nil {
 		if err := validDate(*t.PlanDate); err != nil {
 			return err
+		}
+	}
+	if t.ProjectID != nil {
+		ok, err := s.projectExists(ctx, *t.ProjectID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return &ValidationError{"project does not exist"}
 		}
 	}
 	return nil

@@ -1,50 +1,22 @@
 import { useState } from 'react'
-import { AlertCircle, ChevronRight, ListTodo } from 'lucide-react'
-import { useIsMutating } from '@tanstack/react-query'
+import { AlertCircle, ListTodo } from 'lucide-react'
 import { useDayTasks } from '../lib/hooks'
 import { isClosed } from '../lib/tasks'
+import Progress from './Progress'
 import QuickAdd from './QuickAdd'
-import TaskItem from './TaskItem'
+import TaskSection from './TaskSection'
 
 export default function DayTasks({ date }: { date: string }) {
   const { data: tasks, isPending, error } = useDayTasks(date)
   const [expanded, setExpanded] = useState<number | null>(null)
-  const [showClosed, setShowClosed] = useState(true)
-  const saving = useIsMutating() > 0
+  const toggle = (id: number) => setExpanded((cur) => (cur === id ? null : id))
 
   const open = tasks?.filter((t) => !isClosed(t.status)) ?? []
   const closed = tasks?.filter((t) => isClosed(t.status)) ?? []
-  const counted = tasks?.filter((t) => t.status !== 'cancelled') ?? []
-  const done = counted.filter((t) => t.status === 'done').length
-  const drafts = open.filter((t) => t.status === 'draft').length
-  const pct = counted.length ? Math.round((done / counted.length) * 100) : 0
-
-  const toggle = (id: number) => setExpanded((cur) => (cur === id ? null : id))
 
   return (
     <div className="space-y-5">
-      {counted.length > 0 && (
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-            <span className="font-medium text-slate-700">
-              {done} / {counted.length} tamamlandı
-            </span>
-            {drafts > 0 && (
-              <span className="text-amber-700">
-                {drafts} görev onay bekliyor
-              </span>
-            )}
-            <span className="ml-auto text-xs text-slate-400">{saving ? 'Kaydediliyor…' : `%${pct}`}</span>
-          </div>
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
-            <div
-              className="h-full rounded-full bg-emerald-500 transition-all duration-500"
-              style={{ width: `${pct}%` }}
-            />
-          </div>
-        </div>
-      )}
-
+      {tasks && <Progress tasks={tasks} />}
       <QuickAdd date={date} />
 
       {error && (
@@ -66,39 +38,15 @@ export default function DayTasks({ date }: { date: string }) {
         </section>
       ) : (
         <>
-          {open.length > 0 && (
-            <ul className="space-y-2">
-              {open.map((t) => (
-                <TaskItem key={t.id} task={t} date={date} expanded={expanded === t.id} onToggle={() => toggle(t.id)} />
-              ))}
-            </ul>
-          )}
-
-          {closed.length > 0 && (
-            <section>
-              <button
-                onClick={() => setShowClosed((v) => !v)}
-                className="mb-2 flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-slate-400 hover:text-slate-600"
-                aria-expanded={showClosed}
-              >
-                <ChevronRight className={`size-4 transition-transform ${showClosed ? 'rotate-90' : ''}`} />
-                Kapananlar ({closed.length})
-              </button>
-              {showClosed && (
-                <ul className="space-y-2">
-                  {closed.map((t) => (
-                    <TaskItem
-                      key={t.id}
-                      task={t}
-                      date={date}
-                      expanded={expanded === t.id}
-                      onToggle={() => toggle(t.id)}
-                    />
-                  ))}
-                </ul>
-              )}
-            </section>
-          )}
+          <TaskSection tasks={open} context="day" expanded={expanded} onToggle={toggle} />
+          <TaskSection
+            title="Kapananlar"
+            tasks={closed}
+            context="day"
+            expanded={expanded}
+            onToggle={toggle}
+            collapsible
+          />
         </>
       )}
     </div>
