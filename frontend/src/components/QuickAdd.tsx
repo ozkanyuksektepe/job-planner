@@ -1,139 +1,52 @@
-import { CornerDownLeft, Mic, Plus } from 'lucide-react'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import type { Task, TaskInput } from '../lib/api'
+import { useState } from 'react'
+import { Plus } from 'lucide-react'
 import { useCreateTask } from '../lib/hooks'
 
-const DICTATION_HINT = 'Klavyendeki mikrofon (dikte) tuşuna bas ve konuş'
+export const QUICK_ADD_ID = 'quick-add'
 
-/**
- * Helps with macOS dictation, which web pages can neither start nor detect: the mic button
- * focuses the input and shows a hint to press the keyboard's dictation key.
- */
-function useDictationHint() {
-  const inputRef = useRef<HTMLInputElement>(null)
-  const [hint, setHint] = useState(false)
-  // True while dictation / an input method still shows provisional (underlined) text.
-  const composing = useRef(false)
-
-  // Hide the hint after a while if nothing happens.
-  useEffect(() => {
-    if (!hint) return
-    const t = window.setTimeout(() => setHint(false), 8000)
-    return () => window.clearTimeout(t)
-  }, [hint])
-
-  const show = () => {
-    inputRef.current?.focus()
-    setHint(true)
-  }
-
-  const inputProps = {
-    ref: inputRef,
-    onCompositionStart: () => {
-      composing.current = true
-    },
-    onCompositionEnd: () => {
-      composing.current = false
-    },
-    onBlur: () => setHint(false),
-  }
-
-  return { show, hint, hide: () => setHint(false), composing, inputProps }
-}
-
-function MicButton({ onClick, active, size }: { onClick: () => void; active: boolean; size: 'sm' | 'md' }) {
-  return (
-    <button
-      type="button"
-      // Keep focus in the input so dictation types there.
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={onClick}
-      title="Sesle yaz: klavyendeki mikrofon tuşunu kullan"
-      className={`flex shrink-0 items-center justify-center rounded-full transition-colors ${size === 'sm' ? 'size-6' : 'size-7'} ${
-        active ? 'bg-accent-soft text-accent-fg' : 'text-fg-faint hover:bg-hover hover:text-fg'
-      }`}
-    >
-      <Mic className={size === 'sm' ? 'size-3.5' : 'size-4'} />
-    </button>
-  )
-}
-
-/** One-line task input; `defaults` decide where the new task lands (project, day, parent). */
-export default function QuickAdd({ defaults, placeholder = 'Görev ekle…', compact = false, onCreated }: {
-  defaults?: Omit<TaskInput, 'title'>
-  placeholder?: string
-  compact?: boolean
-  /** called with the new task, e.g. to place it on a board */
-  onCreated?: (task: Task) => void
-}) {
+export default function QuickAdd({ date }: { date: string }) {
   const [title, setTitle] = useState('')
   const create = useCreateTask()
-  const dictation = useDictationHint()
 
-  function change(value: string) {
-    setTitle(value)
-    dictation.hide()
-  }
-
-  function submit(e: FormEvent) {
-    e.preventDefault()
-    // Enter while dictated text is still provisional only confirms it.
-    if (dictation.composing.current) return
+  const submit = () => {
     const t = title.trim()
     if (!t) return
-    create.mutate({ ...defaults, title: t }, { onSuccess: onCreated })
+    // Clear right away so the next task can be typed while this one saves;
+    // put the text back if saving fails and nothing new was typed.
     setTitle('')
-  }
-
-  if (compact) {
-    return (
-      <form onSubmit={submit} className="px-2 py-1.5">
-        <div className="flex items-center gap-2.5">
-          <Plus className="size-4 shrink-0 text-fg-faint" />
-          <input
-            {...dictation.inputProps}
-            value={title}
-            onChange={(e) => change(e.target.value)}
-            placeholder={placeholder}
-            className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-fg-faint"
-          />
-          <MicButton onClick={dictation.show} active={dictation.hint} size="sm" />
-        </div>
-        {dictation.hint && <p className="mt-1 animate-fade-in pl-[26px] text-[11px] text-accent-fg">{DICTATION_HINT}</p>}
-      </form>
-    )
+    create.mutate({ title: t, plan_date: date }, { onError: () => setTitle((cur) => cur || t) })
   }
 
   return (
-    <div className="mb-4">
-      <form
-        onSubmit={submit}
-        className="group flex h-12 items-center gap-3 rounded-xl border border-line bg-surface-2 px-3.5 shadow-xs transition-all focus-within:border-accent/50 focus-within:bg-surface focus-within:ring-4 focus-within:ring-accent/10"
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        submit()
+      }}
+      className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm focus-within:border-indigo-300 focus-within:ring-2 focus-within:ring-indigo-100"
+    >
+      <Plus className="size-5 shrink-0 text-slate-400" />
+      <input
+        id={QUICK_ADD_ID}
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') e.currentTarget.blur()
+        }}
+        placeholder="Yeni görev ekle… (Enter)"
+        maxLength={500}
+        autoComplete="off"
+        aria-invalid={create.isError || undefined}
+        className="min-w-0 flex-1 bg-transparent py-1 text-sm text-slate-800 outline-none placeholder:text-slate-400"
+      />
+      <button
+        type="submit"
+        disabled={!title.trim()}
+        className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white shadow-sm hover:bg-indigo-700 disabled:opacity-40"
       >
-        <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent-fg transition-colors group-focus-within:bg-accent group-focus-within:text-white">
-          <Plus className="size-3.5" strokeWidth={2.5} />
-        </span>
-        <input
-          {...dictation.inputProps}
-          value={title}
-          onChange={(e) => change(e.target.value)}
-          placeholder={placeholder}
-          className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-fg-faint"
-        />
-        <kbd
-          className={`flex items-center gap-1 rounded-md border border-line bg-surface px-1.5 py-0.5 font-sans text-[11px] text-fg-faint transition-opacity ${
-            title ? 'opacity-100' : 'opacity-0'
-          }`}
-        >
-          <CornerDownLeft className="size-3" /> Ekle
-        </kbd>
-        <MicButton onClick={dictation.show} active={dictation.hint} size="md" />
-      </form>
-      {dictation.hint && (
-        <p className="mt-1.5 flex animate-fade-in items-center gap-1.5 pl-1 text-xs text-accent-fg">
-          <Mic className="size-3.5" /> {DICTATION_HINT}
-        </p>
-      )}
-    </div>
+        Ekle
+      </button>
+      {create.isError && <span className="shrink-0 text-xs text-rose-600">Kaydedilemedi</span>}
+    </form>
   )
 }

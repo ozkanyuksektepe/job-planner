@@ -2,9 +2,11 @@
 
 # build output
 /bin/
-/backend/internal/web/dist/
+/backend/internal/web/dist/*
+!/backend/internal/web/dist/.gitkeep
 
 # local databases
 *.db
 *.db-shm
 *.db-wal
+node_modules/
