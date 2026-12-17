@@ -55,6 +55,11 @@ export function monthGrid(month: Date): Date[] {
   return Array.from({ length: 42 }, (_, i) => addDays(start, i))
 }
 
+/** Monday of the week that contains d. */
+export function startOfWeek(d: Date): Date {
+  return addDays(d, -weekdayIndex(d))
+}
+
 export function isWeekend(d: Date): boolean {
   return weekdayIndex(d) >= 5
 }

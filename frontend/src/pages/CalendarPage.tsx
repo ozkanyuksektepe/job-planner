@@ -17,12 +17,14 @@ import { useCalendar, useDraftTasks, useProjects, useTasks, useUpdateWithUndo } 
 import type { Task } from '../lib/api'
 import {
   WEEKDAY_SHORT,
+  addDays,
   addMonths,
   formatShortDate,
   parseKey,
   isWeekend,
   monthGrid,
   parseMonthKey,
+  startOfWeek,
   toKey,
   toMonthKey,
   todayKey,
@@ -30,19 +32,45 @@ import {
 import Logo from '../components/Logo'
 import ThemeToggle from '../components/ThemeToggle'
 import { cn, Kbd } from '../components/ui'
-import { STATUS_LABEL } from '../lib/tasks'
+import { STATUS_DOT, STATUS_LABEL } from '../lib/tasks'
 
 const monthNameFmt = new Intl.DateTimeFormat('tr-TR', { month: 'long' })
+
+type View = 'month' | 'week'
+const VIEW_KEY = 'jobplanner.calendarView'
+
+/** "14 – 20 Aralık" or "28 Aralık – 3 Ocak" */
+function weekTitle(monday: Date): string {
+  const sunday = addDays(monday, 6)
+  return monday.getMonth() === sunday.getMonth()
+    ? `${monday.getDate()} – ${sunday.getDate()} ${monthNameFmt.format(sunday)}`
+    : `${monday.getDate()} ${monthNameFmt.format(monday)} – ${sunday.getDate()} ${monthNameFmt.format(sunday)}`
+}
 
 export default function CalendarPage() {
   const [params, setParams] = useSearchParams()
 
   const today = todayKey()
+  // The view comes from the URL (?ay= month, ?hafta= week); without either, the last one used.
+  const [savedView, setSavedView] = useState<View>(() =>
+    localStorage.getItem(VIEW_KEY) === 'week' ? 'week' : 'month',
+  )
+  const view: View = params.has('hafta') ? 'week' : params.has('ay') ? 'month' : savedView
+
   const month = parseMonthKey(params.get('ay')) ?? addMonths(new Date(), 0)
   const monthKey = toMonthKey(month)
-  const isCurrentMonth = monthKey === today.slice(0, 7)
+  const week = startOfWeek(parseKey(params.get('hafta')) ?? new Date())
+  const weekKey = toKey(week)
+  const thisWeekKey = toKey(startOfWeek(new Date()))
+  const isCurrent = view === 'month' ? monthKey === today.slice(0, 7) : weekKey === thisWeekKey
 
-  const days = useMemo(() => monthGrid(parseMonthKey(monthKey)!), [monthKey])
+  const days = useMemo(
+    () =>
+      view === 'month'
+        ? monthGrid(parseMonthKey(monthKey)!)
+        : Array.from({ length: 7 }, (_, i) => addDays(parseKey(weekKey)!, i)),
+    [view, monthKey, weekKey],
+  )
   const from = toKey(days[0])
   const to = toKey(days[days.length - 1])
 
@@ -62,6 +90,10 @@ export default function CalendarPage() {
   const colorOf = useMemo(() => {
     const m = new Map(projects?.map((p) => [p.id, p.color]))
     return (t: Task) => (t.project_id != null ? m.get(t.project_id) : undefined) ?? NO_PROJECT_COLOR
+  }, [projects])
+  const projectName = useMemo(() => {
+    const m = new Map(projects?.map((p) => [p.id, p.name]))
+    return (t: Task) => (t.project_id != null ? m.get(t.project_id) : undefined)
   }, [projects])
 
   // Dragging a task label onto another day moves the task there (with undo).
@@ -96,19 +128,38 @@ export default function CalendarPage() {
     updateWithUndo([task], { plan_date: to }, `Taşındı: ${formatShortDate(parseKey(to)!)}`)
   }
 
-  const goMonth = (d: Date) => {
-    const key = toMonthKey(d)
-    setParams(key === today.slice(0, 7) ? {} : { ay: key }, { replace: true })
+  // The current period keeps a clean URL; others are kept in it so back/forward and reloads work.
+  const show = (v: View, d: Date) => {
+    if (v !== savedView) {
+      localStorage.setItem(VIEW_KEY, v)
+      setSavedView(v)
+    }
+    const key = v === 'month' ? toMonthKey(d) : toKey(startOfWeek(d))
+    const current = v === 'month' ? today.slice(0, 7) : thisWeekKey
+    setParams(key === current ? {} : v === 'month' ? { ay: key } : { hafta: key }, { replace: true })
+  }
+  const step = (n: number) => (view === 'month' ? show('month', addMonths(month, n)) : show('week', addDays(week, 7 * n)))
+  const switchView = (v: View) => {
+    if (v === view) return
+    if (v === 'week') {
+      // Today's week if it is in the shown month, else the month's first week.
+      show('week', isCurrent ? new Date() : month)
+    } else {
+      // The month most of the week falls in (its Thursday).
+      show('month', addDays(week, 3))
+    }
   }
 
-  // ← / → change month, T jumps to today.
+  // ← / → change month or week, T jumps to today, A / H switch to month / week.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return
       if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable]')) return
-      if (e.key === 'ArrowLeft') goMonth(addMonths(month, -1))
-      else if (e.key === 'ArrowRight') goMonth(addMonths(month, 1))
-      else if (e.key === 't' || e.key === 'T') goMonth(new Date())
+      if (e.key === 'ArrowLeft') step(-1)
+      else if (e.key === 'ArrowRight') step(1)
+      else if (e.key === 't' || e.key === 'T') show(view, new Date())
+      else if (e.key === 'a' || e.key === 'A') switchView('month')
+      else if (e.key === 'h' || e.key === 'H') switchView('week')
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -159,31 +210,36 @@ export default function CalendarPage() {
       <div className="mx-auto flex min-h-full w-full max-w-6xl flex-col px-4 pt-8 pb-5 sm:px-8">
         <div className="mb-6 flex items-end gap-4">
           <h1 className="mr-auto text-3xl font-semibold tracking-tight text-zinc-900 capitalize">
-            {monthNameFmt.format(month)} <span className="font-normal text-zinc-400">{month.getFullYear()}</span>
+            {view === 'month' ? monthNameFmt.format(month) : weekTitle(week)}{' '}
+            <span className="font-normal text-zinc-400">
+              {(view === 'month' ? month : addDays(week, 6)).getFullYear()}
+            </span>
           </h1>
+
+          <ViewSwitch view={view} onChange={switchView} />
 
           <div className="flex items-center rounded-lg border border-zinc-200 bg-white p-0.5 shadow-xs">
             <button
-              onClick={() => goMonth(addMonths(month, -1))}
+              onClick={() => step(-1)}
               className="flex size-8 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
-              aria-label="Önceki ay"
-              title="Önceki ay (←)"
+              aria-label={view === 'month' ? 'Önceki ay' : 'Önceki hafta'}
+              title={`${view === 'month' ? 'Önceki ay' : 'Önceki hafta'} (←)`}
             >
               <ChevronLeft className="size-4" />
             </button>
             <button
-              onClick={() => goMonth(new Date())}
-              disabled={isCurrentMonth}
+              onClick={() => show(view, new Date())}
+              disabled={isCurrent}
               className="h-8 rounded-md px-3 text-[13px] font-medium text-zinc-700 hover:bg-zinc-100 disabled:text-zinc-400 disabled:hover:bg-transparent"
               title="Bugüne dön (T)"
             >
               Bugün
             </button>
             <button
-              onClick={() => goMonth(addMonths(month, 1))}
+              onClick={() => step(1)}
               className="flex size-8 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
-              aria-label="Sonraki ay"
-              title="Sonraki ay (→)"
+              aria-label={view === 'month' ? 'Sonraki ay' : 'Sonraki hafta'}
+              title={`${view === 'month' ? 'Sonraki ay' : 'Sonraki hafta'} (→)`}
             >
               <ChevronRight className="size-4" />
             </button>
@@ -213,6 +269,27 @@ export default function CalendarPage() {
             onDragEnd={onDragEnd}
             onDragCancel={endDrag}
           >
+            {view === 'week' ? (
+              <div className="grid min-h-[26rem] flex-1 grid-cols-7">
+                {days.map((d, i) => {
+                  const key = toKey(d)
+                  return (
+                    <WeekColumn
+                      key={key}
+                      date={d}
+                      dayKey={key}
+                      isToday={key === today}
+                      hasNote={!!byDate.get(key)?.has_note}
+                      tasks={tasksByDate.get(key) ?? []}
+                      colorOf={colorOf}
+                      projectName={projectName}
+                      lastCol={i === 6}
+                      draggingId={dragging?.task.id}
+                    />
+                  )
+                })}
+              </div>
+            ) : (
             <div className="grid flex-1 grid-cols-7 grid-rows-[repeat(6,minmax(7rem,1fr))]">
               {days.map((d, i) => {
                 const key = toKey(d)
@@ -233,10 +310,15 @@ export default function CalendarPage() {
                 )
               })}
             </div>
+            )}
             <DragOverlay dropAnimation={null}>
               {dragging && (
                 <div style={{ width: dragging.width }} className="flex rotate-1 rounded-[5px] bg-white shadow-pop">
-                  <TaskLabel task={dragging.task} color={colorOf(dragging.task)} faded={false} />
+                  {view === 'week' ? (
+                    <WeekTask task={dragging.task} color={colorOf(dragging.task)} project={projectName(dragging.task)} />
+                  ) : (
+                    <TaskLabel task={dragging.task} color={colorOf(dragging.task)} faded={false} />
+                  )}
                 </div>
               )}
             </DragOverlay>
@@ -249,7 +331,10 @@ export default function CalendarPage() {
             <span>Bir güne tıklayarak o günün planını açın</span>
             <span>Görevleri sürükleyip başka güne taşıyın</span>
             <span>
-              <Kbd>←</Kbd> <Kbd>→</Kbd> ay değiştirir
+              <Kbd>←</Kbd> <Kbd>→</Kbd> {view === 'month' ? 'ay' : 'hafta'} değiştirir
+            </span>
+            <span>
+              <Kbd>A</Kbd> <Kbd>H</Kbd> ay / hafta
             </span>
             <span>
               <Kbd>T</Kbd> bugün
@@ -275,6 +360,32 @@ function TopLink({ to, icon, label, children }: { to: string; icon: ReactNode; l
       {icon}
       <span className="hidden items-center gap-1.5 lg:inline-flex">{children}</span>
     </Link>
+  )
+}
+
+function ViewSwitch({ view, onChange }: { view: View; onChange: (v: View) => void }) {
+  const options: [View, string, string][] = [
+    ['month', 'Ay', 'A'],
+    ['week', 'Hafta', 'H'],
+  ]
+  return (
+    <div role="radiogroup" aria-label="Görünüm" className="flex rounded-lg bg-zinc-100 p-0.5">
+      {options.map(([v, label, key]) => (
+        <button
+          key={v}
+          role="radio"
+          aria-checked={view === v}
+          onClick={() => onChange(v)}
+          title={`${label} görünümü (${key})`}
+          className={cn(
+            'h-8 rounded-md px-3 text-[13px] font-medium transition-colors',
+            view === v ? 'bg-white text-zinc-900 shadow-xs' : 'text-zinc-500 hover:text-zinc-800',
+          )}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
   )
 }
 
@@ -306,8 +417,7 @@ function DayCell({
   draggingId?: number
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: dayKey })
-  // Open tasks first (in the day's order), then finished ones.
-  const ordered = [...tasks.filter((t) => t.status !== 'done'), ...tasks.filter((t) => t.status === 'done')]
+  const ordered = openFirst(tasks)
   const shown = ordered.slice(0, MAX_LABELS)
   const more = ordered.length - shown.length
 
@@ -393,5 +503,140 @@ function TaskLabel({ task, color, faded }: { task: Task; color: string; faded: b
     >
       {task.title}
     </span>
+  )
+}
+
+/** Open tasks first (in the day's order), then finished ones. */
+function openFirst(tasks: Task[]): Task[] {
+  return [...tasks.filter((t) => t.status !== 'done'), ...tasks.filter((t) => t.status === 'done')]
+}
+
+/** A day in the week view: every task of the day, a drop target, and a link to the day. */
+function WeekColumn({
+  date,
+  dayKey,
+  isToday,
+  hasNote,
+  tasks,
+  colorOf,
+  projectName,
+  lastCol,
+  draggingId,
+}: {
+  date: Date
+  dayKey: string
+  isToday: boolean
+  hasNote: boolean
+  tasks: Task[]
+  colorOf: (t: Task) => string
+  projectName: (t: Task) => string | undefined
+  lastCol: boolean
+  draggingId?: number
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id: dayKey })
+  const done = tasks.filter((t) => t.status === 'done').length
+
+  return (
+    <Link
+      ref={setNodeRef}
+      to={`/gun/${dayKey}`}
+      draggable={false}
+      aria-label={dayKey}
+      aria-current={isToday ? 'date' : undefined}
+      className={cn(
+        'flex min-w-0 flex-col gap-1.5 border-zinc-200 p-2 outline-none transition-colors',
+        !lastCol && 'border-r',
+        isToday ? 'bg-accent-50' : isWeekend(date) ? 'bg-zinc-50/50 hover:bg-zinc-50' : 'hover:bg-zinc-50',
+        'focus-visible:relative focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-inset',
+        isOver && draggingId != null && 'relative z-10 ring-2 ring-accent-500 ring-inset',
+      )}
+    >
+      <div className="mb-1 flex items-center gap-1.5 px-0.5">
+        <span
+          className={cn(
+            'flex size-7 items-center justify-center rounded-full text-sm tabular-nums',
+            isToday ? 'bg-accent-600 font-semibold text-on-color' : 'font-medium text-zinc-800',
+          )}
+        >
+          {date.getDate()}
+        </span>
+        {hasNote && <NotebookPen className="size-3.5 text-zinc-400" aria-label="Not var" />}
+        {tasks.length > 0 && (
+          <span
+            className={cn(
+              'ml-auto text-[11px] tabular-nums',
+              done === tasks.length ? 'font-medium text-emerald-600' : 'text-zinc-400',
+            )}
+            title={`${done} / ${tasks.length} tamamlandı`}
+          >
+            {done}/{tasks.length}
+          </span>
+        )}
+      </div>
+
+      {openFirst(tasks).map((t) => (
+        <DraggableWeekTask
+          key={t.id}
+          task={t}
+          color={colorOf(t)}
+          project={projectName(t)}
+          hidden={t.id === draggingId}
+        />
+      ))}
+    </Link>
+  )
+}
+
+function DraggableWeekTask({
+  task,
+  color,
+  project,
+  hidden,
+}: {
+  task: Task
+  color: string
+  project?: string
+  hidden: boolean
+}) {
+  const { setNodeRef, listeners } = useDraggable({ id: `task-${task.id}`, data: { task } })
+  return (
+    <div
+      ref={setNodeRef}
+      {...listeners}
+      className={cn('flex min-w-0 cursor-grab touch-none flex-col active:cursor-grabbing', hidden && 'opacity-30')}
+    >
+      <WeekTask task={task} color={color} project={project} />
+    </div>
+  )
+}
+
+/** A task in the week view: full title (up to 3 lines), status and project. */
+function WeekTask({ task, color, project }: { task: Task; color: string; project?: string }) {
+  const done = task.status === 'done'
+  const draft = task.status === 'draft'
+  return (
+    <div
+      title={`${task.title} · ${STATUS_LABEL[task.status]}`}
+      className={cn('min-w-0 rounded-md border-l-[3px] px-2 py-1.5', done && 'opacity-60')}
+      style={{
+        borderLeftColor: color,
+        backgroundColor: draft ? 'transparent' : `color-mix(in srgb, ${color} ${done ? 8 : 14}%, transparent)`,
+        boxShadow: draft ? `inset 0 0 0 1px color-mix(in srgb, ${color} 45%, transparent)` : undefined,
+      }}
+    >
+      <div
+        className={cn(
+          'line-clamp-3 text-[12.5px] leading-4 font-medium break-words',
+          done ? 'text-zinc-400 line-through decoration-zinc-400/60' : 'text-zinc-800',
+        )}
+      >
+        {task.title}
+      </div>
+      <div className="mt-1 flex min-w-0 items-center gap-1 text-[11px] leading-3.5 text-zinc-500">
+        <span className={cn('size-1.5 shrink-0 rounded-full', STATUS_DOT[task.status])} />
+        <span className="shrink-0">{STATUS_LABEL[task.status]}</span>
+        {project && <span className="truncate text-zinc-400">· {project}</span>}
+      </div>
+    </div>
   )
 }

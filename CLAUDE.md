@@ -7,7 +7,7 @@ Bu dosya, bu repoda çalışan Claude oturumları için proje rehberidir. Kullan
 **jobPlanner**: Tek kullanıcılı, tamamen local çalışan görev planlayıcı. Login, bulut ya da deploy yok; uygulama tek binary olarak `127.0.0.1:8080` üzerinde çalışır. Arayüz Türkçe, tarihler `tr-TR`, hafta pazartesi başlar.
 
 Ekranlar:
-- `/` — ana ekran, ay takvimi: her günde ilk 3 görev proje renginde etiket olarak (açıklar önce; taslak çerçeveli, biten soluk ve üstü çizili; fazlası `+N görev daha`), not ikonu. Bugünün kutusu renkli zeminli. Etiket sürüklenip başka güne bırakılınca görev o güne taşınır (geri alınabilir).
+- `/` — ana ekran, ay takvimi: her günde ilk 3 görev proje renginde etiket olarak (açıklar önce; taslak çerçeveli, biten soluk ve üstü çizili; fazlası `+N görev daha`), not ikonu. Bugünün kutusu renkli zeminli. Etiket sürüklenip başka güne bırakılınca görev o güne taşınır (geri alınabilir). Başlıkta Ay | Hafta seçici: hafta görünümünde 7 sütun, her günün tüm görevleri (başlık, durum, proje) ve `done/total`; URL `?ay=YYYY-MM` / `?hafta=PAZARTESİ`, parametre yoksa son görünüm (`localStorage` `jobplanner.calendarView`).
 - `/gun/YYYY-MM-DD` — gün sayfası: solda menü (`Layout`), sağda içerik. Geçersiz tarih `/`'e yönlenir.
 - `/onay` — tüm taslak görevler (tarihi geçmiş / bugün / yaklaşan / tarihsiz), tek tek veya "Tümünü onayla".
 - `/projeler` — proje kartları (ilerleme, onay bekleyen, aktif); arşivlenenler ayrı bölümde. `/projeler/:id` — proje detayı: düzenle, arşivle, sil (görevler silinmez, projesiz kalır); görevler "Onay bekleyen / Aktif / Kapananlar".
@@ -21,7 +21,7 @@ Ekranlar:
 - Gün sayfasında açık görevler sürükle-bırak ile sıralanır (tutamaç satırın solunda, üzerine gelince görünür; klavyeyle Boşluk + ↑/↓).
 - Sol menü (`Layout`) tüm iç sayfalarda ortak: Ara, Takvim, Günün planı, Onay bekleyenler (sayaçlı), Projeler + aktif proje listesi. Takvim başlığında da Onay bekleyenler ve Projeler bağlantısı var.
 - Gün sayfasında görevler: hızlı ekleme (Enter), satırda tıklanabilir durum etiketi (`StatusMenu`, tüm durumlardan seçilir) + tek tıkla sonraki adım (Onayla → Başla → Tamamla), daire ile tamamla/geri al, satıra tıklayınca satır içi düzenleyici (başlık, açıklama, durum, öncelik, tarih, yarına taşı, iptal, sil). Tamamlanan/iptal edilenler "Kapananlar" bölümünde.
-- Klavye: takvimde ← → ay, gün sayfasında ← → gün, `N` yeni görev kutusu; ikisinde de `T` bugüne gider. Kısayollar input/textarea/select içindeyken çalışmaz.
+- Klavye: takvimde ← → ay/hafta, `A`/`H` ay/hafta görünümü, gün sayfasında ← → gün, `N` yeni görev kutusu; ikisinde de `T` bugüne gider. Kısayollar input/textarea/select içindeyken çalışmaz.
 
 Veri modeli: görev bir **güne** (`plan_date`, NULL = tarihsiz) ve isteğe bağlı bir **projeye** (`project_id`) bağlıdır. Proje: ad, açıklama, renk (`#rrggbb`), `archived`. Durumlar: `draft → approved → in_progress → done` (+ `cancelled`). `approved_at` draft'tan çıkınca, `completed_at` done olunca store tarafından otomatik set edilir; geri dönünce temizlenir. Öncelik 0–3 (Yok/Düşük/Orta/Yüksek).
 

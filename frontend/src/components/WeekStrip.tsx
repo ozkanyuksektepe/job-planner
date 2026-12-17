@@ -1,11 +1,11 @@
 import { Link } from 'react-router-dom'
 import { useCalendar } from '../lib/hooks'
-import { WEEKDAY_SHORT, addDays, toKey, todayKey } from '../lib/dates'
+import { WEEKDAY_SHORT, addDays, startOfWeek, toKey, todayKey } from '../lib/dates'
 import { cn } from './ui'
 
 /** Monday–Sunday of the shown day's week, each with its task progress; click to switch day. */
 export default function WeekStrip({ day }: { day: Date }) {
-  const monday = addDays(day, -((day.getDay() + 6) % 7))
+  const monday = startOfWeek(day)
   const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i))
   const from = toKey(days[0])
   const to = toKey(days[6])
