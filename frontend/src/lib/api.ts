@@ -26,6 +26,8 @@ export type Task = {
   /** Estimated duration in minutes, or null. */
   estimate_minutes: number | null
   sort_order: number
+  /** Times the task, while open, was moved to a later day or out of its day. */
+  postpone_count: number
   approved_at: string | null
   completed_at: string | null
   created_at: string
@@ -39,6 +41,10 @@ export type Task = {
   subtasks_done: number
   subtasks_total: number
 }
+
+/** A deleted task, restorable for `days` days after deleted_at. */
+export type TrashItem = { id: number; deleted_at: string; task: Task }
+export type TrashList = { days: number; items: TrashItem[] }
 
 export type Subtask = {
   id: number
@@ -65,7 +71,15 @@ export type NewTask = {
 export type TaskPatch = Partial<
   Pick<
     Task,
-    'project_id' | 'title' | 'description' | 'status' | 'priority' | 'plan_date' | 'plan_time' | 'estimate_minutes'
+    | 'project_id'
+    | 'title'
+    | 'description'
+    | 'status'
+    | 'priority'
+    | 'plan_date'
+    | 'plan_time'
+    | 'estimate_minutes'
+    | 'postpone_count'
   >
 >
 
@@ -153,6 +167,10 @@ export const api = {
   updateTask: (id: number, patch: TaskPatch) =>
     request<Task>(`/api/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   deleteTask: (id: number) => request<void>(`/api/tasks/${id}`, { method: 'DELETE' }),
+  trash: () => request<TrashList>('/api/trash'),
+  restoreTrash: (id: number) => request<Task>(`/api/trash/${id}/restore`, { method: 'POST' }),
+  deleteTrash: (id: number) => request<void>(`/api/trash/${id}`, { method: 'DELETE' }),
+  emptyTrash: () => request<{ deleted: number }>('/api/trash', { method: 'DELETE' }),
   subtasks: (taskId: number) => request<Subtask[]>(`/api/tasks/${taskId}/subtasks`),
   createSubtask: (taskId: number, title: string) =>
     request<Subtask>(`/api/tasks/${taskId}/subtasks`, { method: 'POST', body: JSON.stringify({ title }) }),

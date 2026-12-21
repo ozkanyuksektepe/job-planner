@@ -7,6 +7,7 @@ import {
   ChevronDown,
   Clock,
   Flag,
+  History,
   Hourglass,
   CalendarOff,
   ListChecks,
@@ -24,6 +25,8 @@ import { useDeleteTaskWithUndo, useProjects, useSetRepeat, useUpdateTask, useUpd
 import { addDays, formatShortDate, parseKey, toKey, todayKey } from '../lib/dates'
 import {
   NEXT_STEP,
+  POSTPONE_SHOW,
+  POSTPONE_WARN,
   PRIORITY_BAR,
   PRIORITY_COLOR,
   PRIORITY_LABEL,
@@ -84,6 +87,7 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
   const showDate = context !== 'day' && context !== 'later'
   const showProject = context !== 'project' && project
   const timeShown = task.plan_date != null && task.plan_time != null
+  const postponedShown = !isClosed(task.status) && task.postpone_count >= POSTPONE_SHOW
 
   return (
     <li
@@ -165,6 +169,7 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
             task.repeat ||
             task.subtasks_total > 0 ||
             timeShown ||
+            postponedShown ||
             task.estimate_minutes) && (
             <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500">
               {timeShown && (
@@ -177,6 +182,22 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
                 <span className="inline-flex items-center gap-1 tabular-nums" title="Tahmini süre">
                   <Hourglass className="size-3" />
                   {formatDuration(task.estimate_minutes)}
+                </span>
+              )}
+              {postponedShown && (
+                <span
+                  className={cn(
+                    'inline-flex items-center gap-1 tabular-nums',
+                    task.postpone_count >= POSTPONE_WARN && 'font-medium text-amber-600',
+                  )}
+                  title={
+                    task.postpone_count >= POSTPONE_WARN
+                      ? 'Sık erteleniyor: bölmeyi ya da bırakmayı düşünün'
+                      : 'Başka güne ya da Sonraya taşınma sayısı'
+                  }
+                >
+                  <History className="size-3" />
+                  {task.postpone_count} kez ertelendi
                 </span>
               )}
               {task.priority > 0 && (

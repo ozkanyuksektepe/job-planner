@@ -14,6 +14,7 @@ import {
   PanelLeftOpen,
   Plus,
   Search,
+  Trash2,
   X,
   type LucideIcon,
 } from 'lucide-react'
@@ -26,7 +27,7 @@ import Logo from './Logo'
 import ThemeToggle from './ThemeToggle'
 
 /** Which sidebar entry is current: a section, or a project id. */
-export type NavActive = 'day' | 'later' | 'approval' | 'projects' | 'notes' | 'search' | 'stats' | 'backup' | number
+export type NavActive = 'day' | 'later' | 'approval' | 'projects' | 'notes' | 'search' | 'stats' | 'backup' | 'trash' | number
 
 type Props = {
   active: NavActive
@@ -240,6 +241,9 @@ function Sidebar({
           </NavItem>
           <NavItem collapsed={c} to="/yedek" icon={DatabaseBackup} active={active === 'backup'}>
             Yedekler
+          </NavItem>
+          <NavItem collapsed={c} to="/cop" icon={Trash2} active={active === 'trash'}>
+            Çöp kutusu
           </NavItem>
         </div>
 

@@ -12,6 +12,7 @@ import {
   type Task,
   type TaskFilter,
   type TaskPatch,
+  type TrashList,
 } from './api'
 import { isClosed } from './tasks'
 import { toast } from './toast'
@@ -33,6 +34,7 @@ export const qk = {
   stats: (today: string, days: number) => ['stats', today, days] as const,
   statsAll: ['stats'] as const,
   backups: ['backups'] as const,
+  trash: ['trash'] as const,
   subtasks: (taskId: number) => ['subtasks', taskId] as const,
 }
 
@@ -156,7 +158,33 @@ function useInvalidateAll() {
       qc.invalidateQueries({ queryKey: qk.projects }),
       qc.invalidateQueries({ queryKey: qk.searchAll }),
       qc.invalidateQueries({ queryKey: qk.statsAll }),
+      qc.invalidateQueries({ queryKey: qk.trash }),
     ])
+}
+
+// ---- trash ----
+
+export const useTrash = () => useQuery({ queryKey: qk.trash, queryFn: api.trash })
+
+/** Puts a deleted task back where it was. */
+export function useRestoreTrash() {
+  const invalidate = useInvalidateAll()
+  return useMutation({ mutationFn: api.restoreTrash, onSettled: invalidate })
+}
+
+/** Removes trash items for good: one id, or every item when id is null. */
+export function useDeleteTrash() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number | null) => (id == null ? api.emptyTrash().then(() => undefined) : api.deleteTrash(id)),
+    onMutate: async (id) => {
+      await qc.cancelQueries({ queryKey: qk.trash })
+      qc.setQueryData<TrashList>(qk.trash, (old) =>
+        old && { ...old, items: id == null ? [] : old.items.filter((it) => it.id !== id) },
+      )
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: qk.trash }),
+  })
 }
 
 /**
@@ -311,7 +339,10 @@ export function useDeleteTaskWithUndo() {
     const hide = (v: boolean) => tasks.forEach((t) => setHidden(t.id, v))
     hide(true)
     toast({
-      message: tasks.length === 1 ? `“${short(tasks[0].title)}” silindi` : `${tasks.length} görev silindi`,
+      message:
+        tasks.length === 1
+          ? `“${short(tasks[0].title)}” çöp kutusuna taşındı`
+          : `${tasks.length} görev çöp kutusuna taşındı`,
       undo: () => hide(false),
       onExpire: () => {
         void Promise.all(
@@ -346,6 +377,8 @@ export function useUpdateWithUndo() {
     const before = tasks.map((t) => {
       const prev: TaskPatch = {}
       for (const k of Object.keys(patch) as (keyof TaskPatch)[]) (prev as Record<string, unknown>)[k] = t[k]
+      // Moving a task later counts as putting it off; undoing the move takes that back too.
+      if ('plan_date' in patch && !('postpone_count' in patch)) prev.postpone_count = t.postpone_count
       return { id: t.id, prev }
     })
     for (const t of tasks) update.mutate({ id: t.id, patch })

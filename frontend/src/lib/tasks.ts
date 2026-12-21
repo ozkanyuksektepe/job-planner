@@ -51,3 +51,8 @@ export const REPEATS: Repeat[] = ['daily', 'weekdays', 'weekly', 'monthly']
 export const PRIORITY_BAR = ['', '', 'bg-amber-400', 'bg-rose-500']
 
 export const isClosed = (s: TaskStatus) => s === 'done' || s === 'cancelled'
+
+/** From this many postponements an open task shows how often it was put off… */
+export const POSTPONE_SHOW = 2
+/** …and from this many it is flagged: worth splitting up or dropping. */
+export const POSTPONE_WARN = 4

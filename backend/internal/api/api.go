@@ -36,6 +36,11 @@ func (a *API) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH /api/subtasks/{id}", a.updateSubtask)
 	mux.HandleFunc("DELETE /api/subtasks/{id}", a.deleteSubtask)
 
+	mux.HandleFunc("GET /api/trash", a.listTrash)
+	mux.HandleFunc("DELETE /api/trash", a.emptyTrash)
+	mux.HandleFunc("POST /api/trash/{id}/restore", a.restoreTrash)
+	mux.HandleFunc("DELETE /api/trash/{id}", a.deleteTrash)
+
 	mux.HandleFunc("GET /api/search", a.search)
 	mux.HandleFunc("GET /api/stats", a.withRepeats(a.stats))
 
@@ -203,6 +208,8 @@ func (a *API) updateTask(w http.ResponseWriter, r *http.Request) {
 		case "estimate_minutes":
 			p.SetEstimate = true
 			err = json.Unmarshal(val, &p.Estimate)
+		case "postpone_count":
+			err = json.Unmarshal(val, &p.PostponeCount)
 		default:
 			writeError(w, http.StatusBadRequest, "unknown field: "+key)
 			return
@@ -247,6 +254,49 @@ func (a *API) deleteTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *API) listTrash(w http.ResponseWriter, r *http.Request) {
+	items, err := a.store.ListTrash(r.Context())
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"days": store.TrashDays, "items": items})
+}
+
+func (a *API) restoreTrash(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	t, err := a.store.RestoreTrash(r.Context(), id)
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, t)
+}
+
+func (a *API) deleteTrash(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if err := a.store.DeleteTrash(r.Context(), id); err != nil {
+		handleErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *API) emptyTrash(w http.ResponseWriter, r *http.Request) {
+	n, err := a.store.EmptyTrash(r.Context())
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int64{"deleted": n})
 }
 
 func (a *API) listProjects(w http.ResponseWriter, r *http.Request) {

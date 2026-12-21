@@ -10,6 +10,7 @@ import CalendarPage from './pages/CalendarPage'
 import DayPage from './pages/DayPage'
 import ApprovalPage from './pages/ApprovalPage'
 import LaterPage from './pages/LaterPage'
+import TrashPage from './pages/TrashPage'
 import ProjectsPage from './pages/ProjectsPage'
 import ProjectPage from './pages/ProjectPage'
 import NotesPage from './pages/NotesPage'
@@ -46,6 +47,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/gun/:date" element={<DayPage />} />
           <Route path="/onay" element={<ApprovalPage />} />
           <Route path="/sonra" element={<LaterPage />} />
+          <Route path="/cop" element={<TrashPage />} />
           <Route path="/projeler" element={<ProjectsPage />} />
           <Route path="/projeler/:id" element={<ProjectPage />} />
           <Route path="/notlar" element={<NotesPage />} />

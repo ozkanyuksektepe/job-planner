@@ -36,6 +36,8 @@ type Task struct {
 	PlanTime    *string `json:"plan_time"`        // local HH:MM, nil when the task has no time
 	Estimate    *int    `json:"estimate_minutes"` // estimated duration in minutes, nil when unknown
 	SortOrder   int     `json:"sort_order"`
+	// How many times the task, while open, was moved to a later day or out of its day.
+	PostponeCount int     `json:"postpone_count"`
 	ApprovedAt  *string `json:"approved_at"`
 	CompletedAt *string `json:"completed_at"`
 	CreatedAt   string  `json:"created_at"`
@@ -64,6 +66,8 @@ type TaskPatch struct {
 	PlanTime     *string
 	SetEstimate  bool
 	Estimate     *int
+	// Sets the count outright (undo restores it); otherwise moving the task later counts itself.
+	PostponeCount *int
 }
 
 // NewTask is the input for CreateTask.
@@ -80,7 +84,7 @@ type NewTask struct {
 
 // taskColumns is selected FROM tasks (unaliased): the repeat fields come from its recurrence.
 const taskColumns = `id, project_id, title, description, status, priority, plan_date,
-	plan_time, estimate_minutes, sort_order, approved_at, completed_at, created_at, updated_at, recurrence_id,
+	plan_time, estimate_minutes, sort_order, postpone_count, approved_at, completed_at, created_at, updated_at, recurrence_id,
 	(SELECT freq FROM recurrences r WHERE r.id = tasks.recurrence_id),
 	(SELECT start_date FROM recurrences r WHERE r.id = tasks.recurrence_id),
 	(SELECT COUNT(*) FROM subtasks s WHERE s.task_id = tasks.id AND s.done),
@@ -89,7 +93,7 @@ const taskColumns = `id, project_id, title, description, status, priority, plan_
 func scanTask(row interface{ Scan(...any) error }) (Task, error) {
 	var t Task
 	err := row.Scan(&t.ID, &t.ProjectID, &t.Title, &t.Description, &t.Status, &t.Priority, &t.PlanDate,
-		&t.PlanTime, &t.Estimate, &t.SortOrder, &t.ApprovedAt, &t.CompletedAt, &t.CreatedAt, &t.UpdatedAt,
+		&t.PlanTime, &t.Estimate, &t.SortOrder, &t.PostponeCount, &t.ApprovedAt, &t.CompletedAt, &t.CreatedAt, &t.UpdatedAt,
 		&t.RecurrenceID, &t.Repeat, &t.RepeatStart, &t.SubtasksDone, &t.SubtasksTotal)
 	return t, err
 }
@@ -233,6 +237,7 @@ func (s *Store) UpdateTask(ctx context.Context, id int64, p TaskPatch) (Task, er
 	if p.Description != nil {
 		t.Description = *p.Description
 	}
+	wasOpen := isOpenStatus(t.Status)
 	if p.Status != nil {
 		t.Status = *p.Status
 	}
@@ -244,6 +249,14 @@ func (s *Store) UpdateTask(ctx context.Context, id int64, p TaskPatch) (Task, er
 		t.PlanDate = p.PlanDate
 	}
 	dateChanged := !sameDate(oldDate, t.PlanDate)
+	if p.PostponeCount != nil {
+		if *p.PostponeCount < 0 {
+			return Task{}, &ValidationError{"postpone_count must not be negative"}
+		}
+		t.PostponeCount = *p.PostponeCount
+	} else if wasOpen && isOpenStatus(t.Status) && postponed(oldDate, t.PlanDate) {
+		t.PostponeCount++
+	}
 	if p.SetPlanTime {
 		t.PlanTime = p.PlanTime
 	}
@@ -258,12 +271,12 @@ func (s *Store) UpdateTask(ctx context.Context, id int64, p TaskPatch) (Task, er
 
 	_, err = s.db.ExecContext(ctx, `
 		UPDATE tasks SET project_id = ?, title = ?, description = ?, status = ?, priority = ?, plan_date = ?,
-		       plan_time = ?, estimate_minutes = ?,
+		       plan_time = ?, estimate_minutes = ?, postpone_count = ?,
 		       sort_order = CASE WHEN ? THEN (`+firstSortOrder+`) ELSE sort_order END,
 		       approved_at = ?, completed_at = ?, updated_at = ?
 		WHERE id = ?`,
 		t.ProjectID, t.Title, t.Description, t.Status, t.Priority, t.PlanDate,
-		t.PlanTime, t.Estimate,
+		t.PlanTime, t.Estimate, t.PostponeCount,
 		dateChanged, t.PlanDate,
 		t.ApprovedAt, t.CompletedAt, now, id)
 	if err != nil {
@@ -275,6 +288,19 @@ func (s *Store) UpdateTask(ctx context.Context, id int64, p TaskPatch) (Task, er
 // firstSortOrder puts a task at the top of its day, so a day lists its newest task first
 // (one bound parameter: plan_date, may be NULL).
 const firstSortOrder = `SELECT COALESCE(MIN(sort_order), 1) - 1 FROM tasks WHERE plan_date IS ?`
+
+// postponed reports whether a move from one day to another puts the task off: to a later day,
+// or out of its day into "later" (no date). Planning an undated task or moving it earlier does not.
+func postponed(from, to *string) bool {
+	if from == nil {
+		return false
+	}
+	return to == nil || *to > *from
+}
+
+func isOpenStatus(s string) bool {
+	return s == StatusDraft || s == StatusApproved || s == StatusInProgress
+}
 
 func sameDate(a, b *string) bool {
 	if a == nil || b == nil {
@@ -328,15 +354,9 @@ func int64sToAny(ids []int64) []any {
 	return out
 }
 
+// DeleteTask moves a task, with its checklist, to the trash (see trash.go).
 func (s *Store) DeleteTask(ctx context.Context, id int64) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM tasks WHERE id = ?`, id)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return s.trashTask(ctx, id)
 }
 
 var timeRe = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
