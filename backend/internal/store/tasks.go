@@ -40,6 +40,9 @@ type Task struct {
 	RecurrenceID *int64  `json:"recurrence_id"`
 	Repeat       *string `json:"repeat"`
 	RepeatStart  *string `json:"repeat_start"`
+	// Checklist progress.
+	SubtasksDone  int `json:"subtasks_done"`
+	SubtasksTotal int `json:"subtasks_total"`
 }
 
 // TaskPatch lists the fields to change; nil means "leave as is".
@@ -69,13 +72,15 @@ type NewTask struct {
 const taskColumns = `id, project_id, title, description, status, priority, plan_date,
 	sort_order, approved_at, completed_at, created_at, updated_at, recurrence_id,
 	(SELECT freq FROM recurrences r WHERE r.id = tasks.recurrence_id),
-	(SELECT start_date FROM recurrences r WHERE r.id = tasks.recurrence_id)`
+	(SELECT start_date FROM recurrences r WHERE r.id = tasks.recurrence_id),
+	(SELECT COUNT(*) FROM subtasks s WHERE s.task_id = tasks.id AND s.done),
+	(SELECT COUNT(*) FROM subtasks s WHERE s.task_id = tasks.id)`
 
 func scanTask(row interface{ Scan(...any) error }) (Task, error) {
 	var t Task
 	err := row.Scan(&t.ID, &t.ProjectID, &t.Title, &t.Description, &t.Status, &t.Priority, &t.PlanDate,
 		&t.SortOrder, &t.ApprovedAt, &t.CompletedAt, &t.CreatedAt, &t.UpdatedAt,
-		&t.RecurrenceID, &t.Repeat, &t.RepeatStart)
+		&t.RecurrenceID, &t.Repeat, &t.RepeatStart, &t.SubtasksDone, &t.SubtasksTotal)
 	return t, err
 }
 

@@ -3,6 +3,8 @@ import { AlertCircle, CalendarArrowDown, ListTodo } from 'lucide-react'
 import { useDayTasks, useReorderTasks, useTasks, useUpdateWithUndo } from '../lib/hooks'
 import { todayKey } from '../lib/dates'
 import { isClosed } from '../lib/tasks'
+import Celebration from './Celebration'
+import DayClose from './DayClose'
 import Progress from './Progress'
 import QuickAdd from './QuickAdd'
 import TaskSection from './TaskSection'
@@ -20,6 +22,8 @@ export default function DayTasks({ date }: { date: string }) {
   return (
     <div className="space-y-6">
       {tasks && <Progress tasks={tasks} />}
+      <Celebration date={date} tasks={tasks} />
+      {tasks && <DayClose key={date} date={date} tasks={tasks} />}
       <QuickAdd date={date} />
 
       {error && (

@@ -31,6 +31,18 @@ export type Task = {
   repeat: Repeat | null
   /** The series' first day: its weekday / day of month is what repeats. */
   repeat_start: string | null
+  /** Checklist progress. */
+  subtasks_done: number
+  subtasks_total: number
+}
+
+export type Subtask = {
+  id: number
+  task_id: number
+  title: string
+  done: boolean
+  sort_order: number
+  created_at: string
 }
 
 export type Repeat = 'daily' | 'weekdays' | 'weekly' | 'monthly'
@@ -128,6 +140,12 @@ export const api = {
   updateTask: (id: number, patch: TaskPatch) =>
     request<Task>(`/api/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   deleteTask: (id: number) => request<void>(`/api/tasks/${id}`, { method: 'DELETE' }),
+  subtasks: (taskId: number) => request<Subtask[]>(`/api/tasks/${taskId}/subtasks`),
+  createSubtask: (taskId: number, title: string) =>
+    request<Subtask>(`/api/tasks/${taskId}/subtasks`, { method: 'POST', body: JSON.stringify({ title }) }),
+  updateSubtask: (id: number, patch: { title?: string; done?: boolean }) =>
+    request<Subtask>(`/api/subtasks/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  deleteSubtask: (id: number) => request<void>(`/api/subtasks/${id}`, { method: 'DELETE' }),
   setRepeat: (id: number, repeat: Repeat | null) =>
     request<Task>(`/api/tasks/${id}/repeat`, { method: 'PUT', body: JSON.stringify({ repeat }) }),
   reorderTasks: (date: string, ids: number[]) =>

@@ -18,6 +18,9 @@ Ekranlar:
 - Gün sayfasının üstünde hafta şeridi (`WeekStrip`, Pzt–Paz, gün başına `done/total`). Bugünün sayfasında "Gecikenler": önceki günlerden açık kalan görevler + "Hepsini bugüne taşı".
 - Hızlı ekleme yazılan kelimeleri anlar (`lib/quickParse.ts`): `bugün`, `yarın`, `öbür gün`, gün adları, `15.01`, `15 ocak` → tarih; `#proje` → proje; `!yüksek`/`!orta`/`!düşük` (`!3/!2/!1`) → öncelik. Algılananlar altta etiket olarak görünür, × ile yok sayılır.
 - Tekrarlayan görevler: düzenleyicide "Tekrar" (her gün / hafta içi / her hafta / her ay; görevin günü haftanın gününü ve ayın gününü belirler, 31 kısa aylarda son güne düşer). Kural `recurrences` tablosunda, örnekler `tasks.recurrence_id` ile bağlı; GET `/api/tasks`, `/api/calendar`, `/api/stats` önce `GenerateRecurring` ile bugünden itibaren 28 gün (ya da istenen `to`/`date`, en fazla 366 gün) ileriye kadar örnek üretir. Örnekler onaylı gelir, günün sonuna eklenir; geçmiş günler için üretilmez, silinen örnek geri gelmez. Değiştirmek/durdurmak o görevden sonraki başlanmamış (taslak/onaylı) örnekleri siler.
+- Alt adımlar: düzenleyicide kontrol listesi (`SubtaskList`; ekle Enter, metne tıkla düzenle, işaretle, sil). `subtasks` tablosu (görev silinince silinir); görev JSON'u `subtasks_done/subtasks_total` taşır, satırda ve hafta görünümünde `2/4`. Tekrarlayan görevin örneklerine alt adımlar kopyalanmaz.
+- Günü kapat (`DayClose`): bugünün sayfasında 17:00'den sonra, geçmiş günde her zaman, açık görev varsa öneri bandı; bant kapatılırsa (`localStorage` `jobplanner.dayClosed.GÜN`) yerine küçük "Günü kapat" düğmesi. Pencerede özet + açık görevler seçilir, bugününkiler yarına, geçmiş günün görevleri bugüne taşınır (geri alınabilir).
+- Kutlama (`Celebration`): günün son açık görevi o sayfada tamamlanınca birkaç saniye "Günü tamamladın" bandı ve konfeti (hareketi azalt tercihinde konfeti yok); ilerleme %100'de "Hepsi tamamlandı ✓".
 - Öncelik: açık görev satırında Orta (amber) ve Yüksek (kırmızı) için sol çizgi (`PRIORITY_BAR`).
 - Geri al: tamamla, iptal, taşı ve sil işlemleri alttaki bildirimden 5 sn içinde geri alınabilir (`lib/toast.ts`, `Toaster`). Silme ertelenir: görev hemen gizlenir, sunucudan bildirim kapanınca (ya da sayfa kapanırken) silinir.
 - Gün sayfasında açık görevler sürükle-bırak ile sıralanır (tutamaç satırın solunda, üzerine gelince görünür; klavyeyle Boşluk + ↑/↓).
@@ -82,10 +85,11 @@ API:
 - `POST /api/tasks` `{title, plan_date, project_id?, description?, status?, priority?}` → 201
 - `GET|PATCH|DELETE /api/tasks/{id}` — PATCH kısmi: `project_id, title, description, status, priority, plan_date` (`null` temizler); bilinmeyen alan 400
 - `PUT /api/tasks/{id}/repeat` `{repeat: "daily"|"weekdays"|"weekly"|"monthly"|null}` → görev; tarihsiz görev tekrarlanamaz. Görev JSON'u `recurrence_id, repeat, repeat_start` taşır
+- `GET|POST /api/tasks/{id}/subtasks` `{title}`, `PATCH /api/subtasks/{id}` `{title?, done?}`, `DELETE /api/subtasks/{id}`
 - `PUT /api/tasks/order` `{date, ids}` → o günün sırası (listelenmeyenler sonra gelir). Gün listesi en yeni görev üstte olacak şekilde sıralıdır: yeni görev ve başka güne taşınan görev günün en üstüne eklenir (`firstSortOrder`).
 - `GET /api/notes`, `GET|PUT /api/notes/{date}` `{body}` (boş body notu siler). Takvim özeti `has_note` da döner.
 - `GET /api/backups` → `{dir, keep, backups:[{name,size,created_at}]}` (yeniden eskiye), `POST /api/backups` şimdi yedek alır, `GET /api/backups/{name}` dosyayı indirir (yalnızca `jobplanner-YYYY-MM-DD-HHMMSS.db` adları)
-- `GET /api/export` → tüm proje, görev, not ve tekrar kuralları JSON olarak (indirme)
+- `GET /api/export` → tüm proje, görev, alt adım, not ve tekrar kuralları JSON olarak (indirme)
 - `GET /api/search?q=` → `{tasks, projects, notes}` (görevlerde başlık eşleşmeleri önce, en fazla 100)
 - `GET /api/stats?today=YYYY-MM-DD&days=30` → `{by_status, overdue, due_today, completed_by_day, created_in_range}`; `today` istemcinin local tarihi
 - `GET|POST /api/projects`, `GET|PATCH|DELETE /api/projects/{id}` — liste `stats {total, done, draft, open}` ile döner (iptaller sayılmaz); PATCH: `name, description, color, archived`

@@ -27,7 +27,9 @@ export default function Progress({ tasks }: { tasks: Task[] }) {
             {drafts} onay bekliyor
           </span>
         )}
-        <span className="ml-auto text-xs text-zinc-400 tabular-nums">{saving ? 'Kaydediliyor…' : `%${pct}`}</span>
+        <span className={pct === 100 && !saving ? 'ml-auto text-xs font-medium text-emerald-600' : 'ml-auto text-xs text-zinc-400 tabular-nums'}>
+          {saving ? 'Kaydediliyor…' : pct === 100 ? 'Hepsi tamamlandı ✓' : `%${pct}`}
+        </span>
       </div>
       <ProgressBar value={pct} color={pct === 100 ? 'var(--color-emerald-500)' : undefined} />
     </div>

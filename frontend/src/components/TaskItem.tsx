@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { CalendarArrowUp, CalendarDays, Check, ChevronDown, Flag, Repeat2, Trash2, X } from 'lucide-react'
+import { CalendarArrowUp, CalendarDays, Check, ChevronDown, Flag, ListChecks, Repeat2, Trash2, X } from 'lucide-react'
 import type { Repeat, Task, TaskPatch, TaskStatus } from '../lib/api'
 import { snippet } from '../lib/search'
 import Highlight from './Highlight'
 import StatusMenu from './StatusMenu'
+import SubtaskList from './SubtaskList'
 import { useDeleteTaskWithUndo, useProjects, useSetRepeat, useUpdateTask, useUpdateWithUndo } from '../lib/hooks'
 import { addDays, formatShortDate, parseKey, toKey, todayKey } from '../lib/dates'
 import {
@@ -122,12 +123,24 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
             </span>
           )}
 
-          {(task.priority > 0 || showDate || showProject || task.repeat) && (
+          {(task.priority > 0 || showDate || showProject || task.repeat || task.subtasks_total > 0) && (
             <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500">
               {task.priority > 0 && (
                 <span className="inline-flex items-center gap-1">
                   <Flag className={cn('size-3 fill-current', PRIORITY_COLOR[task.priority])} />
                   {PRIORITY_LABEL[task.priority]}
+                </span>
+              )}
+              {task.subtasks_total > 0 && (
+                <span
+                  className={cn(
+                    'inline-flex items-center gap-1 tabular-nums',
+                    task.subtasks_done === task.subtasks_total && 'text-emerald-600',
+                  )}
+                  title={`${task.subtasks_done} / ${task.subtasks_total} alt adım tamamlandı`}
+                >
+                  <ListChecks className="size-3" />
+                  {task.subtasks_done}/{task.subtasks_total}
                 </span>
               )}
               {task.repeat && (
@@ -305,6 +318,7 @@ function TaskEditor({
             className={textareaClass}
           />
         </div>
+        <SubtaskList taskId={task.id} />
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">

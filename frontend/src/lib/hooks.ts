@@ -8,6 +8,7 @@ import {
   type ProjectPatch,
   type Repeat,
   type SearchResult,
+  type Subtask,
   type Task,
   type TaskFilter,
   type TaskPatch,
@@ -29,6 +30,7 @@ export const qk = {
   stats: (today: string, days: number) => ['stats', today, days] as const,
   statsAll: ['stats'] as const,
   backups: ['backups'] as const,
+  subtasks: (taskId: number) => ['subtasks', taskId] as const,
 }
 
 /** Whether a task belongs in a list loaded with filter f. */
@@ -198,6 +200,72 @@ export function useUpdateTask() {
     onError: (_e, _v, ctx) => restore(qc, ctx?.snapshot),
     onSettled: invalidate,
   })
+}
+
+export function useSubtasks(taskId: number) {
+  return useQuery({ queryKey: qk.subtasks(taskId), queryFn: () => api.subtasks(taskId) })
+}
+
+/**
+ * Add, check, rename and remove checklist steps. Each change shows at once in the checklist
+ * and in the task's done/total on every list; the server's answer then replaces both.
+ */
+export function useSubtaskActions(taskId: number) {
+  const qc = useQueryClient()
+  const key = qk.subtasks(taskId)
+
+  const apply = async (fn: (list: Subtask[]) => Subtask[]) => {
+    await qc.cancelQueries({ queryKey: key })
+    const before = qc.getQueryData<Subtask[]>(key)
+    const after = fn(before ?? [])
+    qc.setQueryData<Subtask[]>(key, after)
+    const tasks = await updateTaskLists(qc, (list) =>
+      list.map((t) =>
+        t.id === taskId
+          ? { ...t, subtasks_total: after.length, subtasks_done: after.filter((s) => s.done).length }
+          : t,
+      ),
+    )
+    return { before, tasks }
+  }
+  const options = {
+    onError: (_e: unknown, _v: unknown, ctx?: { before?: Subtask[]; tasks: [QueryKey, Task[] | undefined][] }) => {
+      if (ctx) {
+        qc.setQueryData(key, ctx.before)
+        restore(qc, ctx.tasks)
+      }
+    },
+    onSettled: () =>
+      Promise.all([qc.invalidateQueries({ queryKey: key }), qc.invalidateQueries({ queryKey: qk.tasksAll })]),
+  }
+
+  const add = useMutation({
+    mutationFn: (title: string) => api.createSubtask(taskId, title),
+    onMutate: (title: string) =>
+      apply((list) => [
+        ...list,
+        { id: -Date.now(), task_id: taskId, title, done: false, sort_order: list.length, created_at: '' },
+      ]),
+    ...options,
+  })
+  const update = useMutation({
+    mutationFn: ({ id, patch }: { id: number; patch: { title?: string; done?: boolean } }) =>
+      api.updateSubtask(id, patch),
+    onMutate: ({ id, patch }) => apply((list) => list.map((s) => (s.id === id ? { ...s, ...patch } : s))),
+    ...options,
+  })
+  const remove = useMutation({
+    mutationFn: (id: number) => api.deleteSubtask(id),
+    onMutate: (id: number) => apply((list) => list.filter((s) => s.id !== id)),
+    ...options,
+  })
+
+  return {
+    add: (title: string) => add.mutate(title),
+    toggle: (s: Subtask) => update.mutate({ id: s.id, patch: { done: !s.done } }),
+    rename: (s: Subtask, title: string) => update.mutate({ id: s.id, patch: { title } }),
+    remove: (s: Subtask) => remove.mutate(s.id),
+  }
 }
 
 /** Makes a task repeat, changes its series, or ends it (null). Occurrences change on the server. */

@@ -7,6 +7,7 @@ import {
   Flag,
   FolderKanban,
   Inbox,
+  ListChecks,
   NotebookPen,
   Plus,
   Repeat2,
@@ -778,6 +779,12 @@ function WeekTask({ task, color, project }: { task: Task; color: string; project
           />
         )}
         {task.repeat && <Repeat2 className="size-3 shrink-0" aria-label="Tekrarlayan görev" />}
+        {task.subtasks_total > 0 && (
+          <span className="inline-flex shrink-0 items-center gap-0.5 tabular-nums" title="Alt adımlar">
+            <ListChecks className="size-3" />
+            {task.subtasks_done}/{task.subtasks_total}
+          </span>
+        )}
         <span className="shrink-0">{STATUS_LABEL[task.status]}</span>
         {project && <span className="truncate text-zinc-400">· {project}</span>}
       </div>
