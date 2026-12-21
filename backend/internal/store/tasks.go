@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -18,7 +19,8 @@ const (
 )
 
 const (
-	MaxPriority   = 3 // 0 none, 1 low, 2 medium, 3 high
+	MaxPriority   = 3       // 0 none, 1 low, 2 medium, 3 high
+	MaxEstimate   = 24 * 60 // minutes
 	maxTitleLen   = 500
 	maxDescLength = 20000
 )
@@ -31,6 +33,8 @@ type Task struct {
 	Status      string  `json:"status"`
 	Priority    int     `json:"priority"`
 	PlanDate    *string `json:"plan_date"`
+	PlanTime    *string `json:"plan_time"`        // local HH:MM, nil when the task has no time
+	Estimate    *int    `json:"estimate_minutes"` // estimated duration in minutes, nil when unknown
 	SortOrder   int     `json:"sort_order"`
 	ApprovedAt  *string `json:"approved_at"`
 	CompletedAt *string `json:"completed_at"`
@@ -46,7 +50,7 @@ type Task struct {
 }
 
 // TaskPatch lists the fields to change; nil means "leave as is".
-// PlanDate uses SetPlanDate so that it can be cleared (set to NULL).
+// PlanDate, PlanTime and Estimate use Set* so that they can be cleared (set to NULL).
 type TaskPatch struct {
 	SetProjectID bool
 	ProjectID    *int64
@@ -56,6 +60,10 @@ type TaskPatch struct {
 	Priority     *int
 	SetPlanDate  bool
 	PlanDate     *string
+	SetPlanTime  bool
+	PlanTime     *string
+	SetEstimate  bool
+	Estimate     *int
 }
 
 // NewTask is the input for CreateTask.
@@ -66,11 +74,13 @@ type NewTask struct {
 	Status      string // empty means draft
 	Priority    int
 	PlanDate    *string
+	PlanTime    *string
+	Estimate    *int
 }
 
 // taskColumns is selected FROM tasks (unaliased): the repeat fields come from its recurrence.
 const taskColumns = `id, project_id, title, description, status, priority, plan_date,
-	sort_order, approved_at, completed_at, created_at, updated_at, recurrence_id,
+	plan_time, estimate_minutes, sort_order, approved_at, completed_at, created_at, updated_at, recurrence_id,
 	(SELECT freq FROM recurrences r WHERE r.id = tasks.recurrence_id),
 	(SELECT start_date FROM recurrences r WHERE r.id = tasks.recurrence_id),
 	(SELECT COUNT(*) FROM subtasks s WHERE s.task_id = tasks.id AND s.done),
@@ -79,7 +89,7 @@ const taskColumns = `id, project_id, title, description, status, priority, plan_
 func scanTask(row interface{ Scan(...any) error }) (Task, error) {
 	var t Task
 	err := row.Scan(&t.ID, &t.ProjectID, &t.Title, &t.Description, &t.Status, &t.Priority, &t.PlanDate,
-		&t.SortOrder, &t.ApprovedAt, &t.CompletedAt, &t.CreatedAt, &t.UpdatedAt,
+		&t.PlanTime, &t.Estimate, &t.SortOrder, &t.ApprovedAt, &t.CompletedAt, &t.CreatedAt, &t.UpdatedAt,
 		&t.RecurrenceID, &t.Repeat, &t.RepeatStart, &t.SubtasksDone, &t.SubtasksTotal)
 	return t, err
 }
@@ -89,6 +99,7 @@ type TaskFilter struct {
 	Date      *string // plan_date equals
 	From, To  *string // plan_date within [From, To]; both or neither
 	OverdueOn *string // open (draft/approved/in_progress) and planned before this day
+	Undated   bool    // no plan_date
 	ProjectID *int64
 	Status    *string
 }
@@ -128,6 +139,9 @@ func (s *Store) ListTasks(ctx context.Context, f TaskFilter) ([]Task, error) {
 		where = append(where, "plan_date < ? AND status IN ('draft', 'approved', 'in_progress')")
 		args = append(args, *f.OverdueOn)
 	}
+	if f.Undated {
+		where = append(where, "plan_date IS NULL")
+	}
 	if f.ProjectID != nil {
 		where = append(where, "project_id = ?")
 		args = append(args, *f.ProjectID)
@@ -140,7 +154,7 @@ func (s *Store) ListTasks(ctx context.Context, f TaskFilter) ([]Task, error) {
 		args = append(args, *f.Status)
 	}
 	if len(where) == 0 {
-		return nil, &ValidationError{"give at least one filter: date, from/to, overdue, project_id or status"}
+		return nil, &ValidationError{"give at least one filter: date, from/to, overdue, undated, project_id or status"}
 	}
 
 	rows, err := s.db.QueryContext(ctx, `SELECT `+taskColumns+` FROM tasks WHERE `+strings.Join(where, " AND ")+`
@@ -177,6 +191,8 @@ func (s *Store) CreateTask(ctx context.Context, in NewTask) (Task, error) {
 		Status:      in.Status,
 		Priority:    in.Priority,
 		PlanDate:    in.PlanDate,
+		PlanTime:    in.PlanTime,
+		Estimate:    in.Estimate,
 	}
 	if t.Status == "" {
 		t.Status = StatusDraft
@@ -188,10 +204,10 @@ func (s *Store) CreateTask(ctx context.Context, in NewTask) (Task, error) {
 	applyStatusTimestamps(&t, now)
 
 	res, err := s.db.ExecContext(ctx, `
-		INSERT INTO tasks (project_id, title, description, status, priority, plan_date, sort_order,
-		                   approved_at, completed_at, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, (`+firstSortOrder+`), ?, ?, ?, ?)`,
-		t.ProjectID, t.Title, t.Description, t.Status, t.Priority, t.PlanDate, t.PlanDate,
+		INSERT INTO tasks (project_id, title, description, status, priority, plan_date, plan_time,
+		                   estimate_minutes, sort_order, approved_at, completed_at, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, (`+firstSortOrder+`), ?, ?, ?, ?)`,
+		t.ProjectID, t.Title, t.Description, t.Status, t.Priority, t.PlanDate, t.PlanTime, t.Estimate, t.PlanDate,
 		t.ApprovedAt, t.CompletedAt, now, now)
 	if err != nil {
 		return Task{}, err
@@ -228,6 +244,12 @@ func (s *Store) UpdateTask(ctx context.Context, id int64, p TaskPatch) (Task, er
 		t.PlanDate = p.PlanDate
 	}
 	dateChanged := !sameDate(oldDate, t.PlanDate)
+	if p.SetPlanTime {
+		t.PlanTime = p.PlanTime
+	}
+	if p.SetEstimate {
+		t.Estimate = p.Estimate
+	}
 	if err := s.validateTask(ctx, &t); err != nil {
 		return Task{}, err
 	}
@@ -236,10 +258,12 @@ func (s *Store) UpdateTask(ctx context.Context, id int64, p TaskPatch) (Task, er
 
 	_, err = s.db.ExecContext(ctx, `
 		UPDATE tasks SET project_id = ?, title = ?, description = ?, status = ?, priority = ?, plan_date = ?,
+		       plan_time = ?, estimate_minutes = ?,
 		       sort_order = CASE WHEN ? THEN (`+firstSortOrder+`) ELSE sort_order END,
 		       approved_at = ?, completed_at = ?, updated_at = ?
 		WHERE id = ?`,
 		t.ProjectID, t.Title, t.Description, t.Status, t.Priority, t.PlanDate,
+		t.PlanTime, t.Estimate,
 		dateChanged, t.PlanDate,
 		t.ApprovedAt, t.CompletedAt, now, id)
 	if err != nil {
@@ -315,6 +339,8 @@ func (s *Store) DeleteTask(ctx context.Context, id int64) error {
 	return nil
 }
 
+var timeRe = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
+
 func validStatus(s string) bool {
 	switch s {
 	case StatusDraft, StatusApproved, StatusInProgress, StatusDone, StatusCancelled:
@@ -343,6 +369,18 @@ func (s *Store) validateTask(ctx context.Context, t *Task) error {
 		if err := validDate(*t.PlanDate); err != nil {
 			return err
 		}
+	}
+	if t.PlanTime != nil && *t.PlanTime == "" {
+		t.PlanTime = nil
+	}
+	if t.PlanTime != nil && !timeRe.MatchString(*t.PlanTime) {
+		return &ValidationError{"invalid time, expected HH:MM: " + *t.PlanTime}
+	}
+	if t.Estimate != nil && *t.Estimate == 0 {
+		t.Estimate = nil
+	}
+	if t.Estimate != nil && (*t.Estimate < 0 || *t.Estimate > MaxEstimate) {
+		return &ValidationError{"estimate_minutes must be between 1 and 1440"}
 	}
 	if t.ProjectID != nil {
 		ok, err := s.projectExists(ctx, *t.ProjectID)

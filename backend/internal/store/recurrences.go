@@ -28,14 +28,16 @@ func validRepeat(freq string) bool {
 
 // Recurrence is a repeating task's rule and template.
 type Recurrence struct {
-	ID               int64  `json:"id"`
-	Freq             string `json:"freq"`
-	StartDate        string `json:"start_date"`
-	GeneratedThrough string `json:"generated_through"`
-	ProjectID        *int64 `json:"project_id"`
-	Title            string `json:"title"`
-	Description      string `json:"description"`
-	Priority         int    `json:"priority"`
+	ID               int64   `json:"id"`
+	Freq             string  `json:"freq"`
+	StartDate        string  `json:"start_date"`
+	GeneratedThrough string  `json:"generated_through"`
+	ProjectID        *int64  `json:"project_id"`
+	Title            string  `json:"title"`
+	Description      string  `json:"description"`
+	Priority         int     `json:"priority"`
+	PlanTime         *string `json:"plan_time"`
+	Estimate         *int    `json:"estimate_minutes"`
 }
 
 // occurs reports whether a series of freq that started on start has an occurrence on d.
@@ -104,16 +106,18 @@ func (s *Store) SetRepeat(ctx context.Context, id int64, freq string) (Task, err
 		}
 	case freq != "" && t.RecurrenceID != nil:
 		if _, err := tx.ExecContext(ctx, `UPDATE recurrences SET freq = ?, start_date = ?, generated_through = ?,
-			project_id = ?, title = ?, description = ?, priority = ?, updated_at = ? WHERE id = ?`,
-			freq, *t.PlanDate, *t.PlanDate, t.ProjectID, t.Title, t.Description, t.Priority, now,
+			project_id = ?, title = ?, description = ?, priority = ?, plan_time = ?, estimate_minutes = ?,
+			updated_at = ? WHERE id = ?`,
+			freq, *t.PlanDate, *t.PlanDate, t.ProjectID, t.Title, t.Description, t.Priority, t.PlanTime, t.Estimate, now,
 			*t.RecurrenceID); err != nil {
 			return Task{}, err
 		}
 	case freq != "":
 		res, err := tx.ExecContext(ctx, `INSERT INTO recurrences (freq, start_date, generated_through,
-			project_id, title, description, priority, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			freq, *t.PlanDate, *t.PlanDate, t.ProjectID, t.Title, t.Description, t.Priority, now, now)
+			project_id, title, description, priority, plan_time, estimate_minutes, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			freq, *t.PlanDate, *t.PlanDate, t.ProjectID, t.Title, t.Description, t.Priority, t.PlanTime, t.Estimate,
+			now, now)
 		if err != nil {
 			return Task{}, err
 		}
@@ -154,16 +158,15 @@ func (s *Store) GenerateRecurring(ctx context.Context, today, through string) er
 	}
 	defer tx.Rollback()
 
-	rows, err := tx.QueryContext(ctx, `SELECT id, freq, start_date, generated_through, project_id, title,
-		description, priority FROM recurrences WHERE generated_through < ?`, through)
+	rows, err := tx.QueryContext(ctx, `SELECT `+recurrenceColumns+` FROM recurrences WHERE generated_through < ?`, through)
 	if err != nil {
 		return err
 	}
 	var due []Recurrence
 	for rows.Next() {
 		var r Recurrence
-		if err := rows.Scan(&r.ID, &r.Freq, &r.StartDate, &r.GeneratedThrough, &r.ProjectID, &r.Title,
-			&r.Description, &r.Priority); err != nil {
+		r, err := scanRecurrence(rows)
+		if err != nil {
 			rows.Close()
 			return err
 		}
@@ -191,12 +194,13 @@ func (s *Store) GenerateRecurring(ctx context.Context, today, through string) er
 			}
 			day := d.Format(DateLayout)
 			if _, err := tx.ExecContext(ctx, `
-				INSERT INTO tasks (project_id, title, description, status, priority, plan_date, sort_order,
-				                   approved_at, created_at, updated_at, recurrence_id)
-				VALUES (?, ?, ?, 'approved', ?, ?,
+				INSERT INTO tasks (project_id, title, description, status, priority, plan_date, plan_time,
+				                   estimate_minutes, sort_order, approved_at, created_at, updated_at, recurrence_id)
+				VALUES (?, ?, ?, 'approved', ?, ?, ?, ?,
 				        (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM tasks WHERE plan_date = ?),
 				        ?, ?, ?, ?)`,
-				r.ProjectID, r.Title, r.Description, r.Priority, day, day, now, now, now, r.ID); err != nil {
+				r.ProjectID, r.Title, r.Description, r.Priority, day, r.PlanTime, r.Estimate, day, now, now, now,
+				r.ID); err != nil {
 				return err
 			}
 		}
@@ -208,19 +212,27 @@ func (s *Store) GenerateRecurring(ctx context.Context, today, through string) er
 	return tx.Commit()
 }
 
+const recurrenceColumns = `id, freq, start_date, generated_through, project_id, title, description,
+	priority, plan_time, estimate_minutes`
+
+func scanRecurrence(row interface{ Scan(...any) error }) (Recurrence, error) {
+	var r Recurrence
+	err := row.Scan(&r.ID, &r.Freq, &r.StartDate, &r.GeneratedThrough, &r.ProjectID, &r.Title,
+		&r.Description, &r.Priority, &r.PlanTime, &r.Estimate)
+	return r, err
+}
+
 // ListRecurrences returns every series, oldest first.
 func (s *Store) ListRecurrences(ctx context.Context) ([]Recurrence, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, freq, start_date, generated_through, project_id, title,
-		description, priority FROM recurrences ORDER BY id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+recurrenceColumns+` FROM recurrences ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	out := []Recurrence{}
 	for rows.Next() {
-		var r Recurrence
-		if err := rows.Scan(&r.ID, &r.Freq, &r.StartDate, &r.GeneratedThrough, &r.ProjectID, &r.Title,
-			&r.Description, &r.Priority); err != nil {
+		r, err := scanRecurrence(rows)
+		if err != nil {
 			return nil, err
 		}
 		out = append(out, r)

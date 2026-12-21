@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
+  CalendarOff,
   ChartColumn,
   ChevronLeft,
   ChevronRight,
@@ -48,12 +49,14 @@ import Logo from '../components/Logo'
 import ThemeToggle from '../components/ThemeToggle'
 import QuickAdd from '../components/QuickAdd'
 import { cn, Kbd } from '../components/ui'
-import { PRIORITY_COLOR, PRIORITY_LABEL, STATUS_DOT, STATUS_LABEL } from '../lib/tasks'
+import { PRIORITY_COLOR, PRIORITY_LABEL, STATUS_DOT, STATUS_LABEL, isClosed } from '../lib/tasks'
+import { formatDuration, formatHours, totalEstimate } from '../lib/time'
 
 const monthNameFmt = new Intl.DateTimeFormat('tr-TR', { month: 'long' })
 
 type View = 'month' | 'week'
 const VIEW_KEY = 'jobplanner.calendarView'
+const LATER_KEY = 'jobplanner.calendarLater'
 
 /** "14 – 20 Aralık" or "28 Aralık – 3 Ocak" */
 function weekTitle(monday: Date): string {
@@ -150,7 +153,20 @@ export default function CalendarPage() {
     const task = e.active.data.current?.task as Task | undefined
     const to = e.over?.id
     if (!task || typeof to !== 'string' || to === task.plan_date) return
-    updateWithUndo([task], { plan_date: to }, `Taşındı: ${formatShortDate(parseKey(to)!)}`)
+    updateWithUndo(
+      [task],
+      { plan_date: to },
+      `${task.plan_date ? 'Taşındı' : 'Planlandı'}: ${formatShortDate(parseKey(to)!)}`,
+    )
+  }
+
+  // "Sonra" panel: undated open tasks to drag onto a day (wide screens).
+  const { data: undated } = useTasks({ undated: true })
+  const later = useMemo(() => (undated ?? []).filter((t) => !isClosed(t.status)), [undated])
+  const [laterOpen, setLaterOpenState] = useState(() => localStorage.getItem(LATER_KEY) === '1')
+  const setLaterOpen = (v: boolean) => {
+    setLaterOpenState(v)
+    localStorage.setItem(LATER_KEY, v ? '1' : '0')
   }
 
   // "+" on a day opens a small add box next to it; N opens it for today.
@@ -260,6 +276,22 @@ export default function CalendarPage() {
             </span>
           </h1>
 
+          <button
+            onClick={() => setLaterOpen(!laterOpen)}
+            aria-pressed={laterOpen}
+            className={cn(
+              'hidden h-9 items-center gap-1.5 rounded-lg border px-3 text-[13px] font-medium shadow-xs transition-colors lg:inline-flex',
+              laterOpen
+                ? 'border-accent-200 bg-accent-50 text-accent-700'
+                : 'border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 hover:text-zinc-900',
+            )}
+            title="Tarihsiz görevler: sürükleyip bir güne bırakın"
+          >
+            <CalendarOff className="size-4" />
+            Sonra
+            {later.length > 0 && <span className="text-xs text-zinc-400 tabular-nums">{later.length}</span>}
+          </button>
+
           <ViewSwitch view={view} onChange={switchView} />
 
           <div className="flex items-center rounded-lg border border-zinc-200 bg-white p-0.5 shadow-xs">
@@ -290,7 +322,15 @@ export default function CalendarPage() {
           </div>
         </div>
 
-        <div className="flex flex-1 flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white">
+        <DndContext
+          sensors={sensors}
+          collisionDetection={pointerWithin}
+          onDragStart={onDragStart}
+          onDragEnd={onDragEnd}
+          onDragCancel={endDrag}
+        >
+        <div className="flex flex-1 gap-4">
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white">
           {/* the week view stacks its days on narrow screens, so it needs no weekday row there */}
           <div className={cn('grid-cols-7 border-b border-zinc-200 bg-zinc-50', view === 'week' ? 'hidden md:grid' : 'grid')}>
             {WEEKDAY_SHORT.map((w, i) => (
@@ -307,13 +347,6 @@ export default function CalendarPage() {
             ))}
           </div>
 
-          <DndContext
-            sensors={sensors}
-            collisionDetection={pointerWithin}
-            onDragStart={onDragStart}
-            onDragEnd={onDragEnd}
-            onDragCancel={endDrag}
-          >
             {view === 'week' ? (
               <div className="grid flex-1 grid-cols-1 md:min-h-[26rem] md:grid-cols-7">
                 {days.map((d, i) => {
@@ -371,8 +404,10 @@ export default function CalendarPage() {
                 </div>
               )}
             </DragOverlay>
-          </DndContext>
         </div>
+        {laterOpen && <LaterPanel tasks={later} colorOf={colorOf} draggingId={dragging?.task.id} />}
+        </div>
+        </DndContext>
 
         <div className="mt-4 flex items-center justify-center gap-4 md:justify-start">
           <ThemeToggle className="w-40 shrink-0" />
@@ -629,6 +664,54 @@ function DayCell({
   )
 }
 
+/** Undated open tasks beside the calendar; drag one onto a day to plan it. */
+function LaterPanel({
+  tasks,
+  colorOf,
+  draggingId,
+}: {
+  tasks: Task[]
+  colorOf: (t: Task) => string
+  draggingId?: number
+}) {
+  return (
+    <aside className="hidden w-52 shrink-0 flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white lg:flex xl:w-60">
+      <div className="flex items-center gap-2 border-b border-zinc-200 bg-zinc-50 px-3 py-2">
+        <span className="text-xs font-medium text-zinc-500">Sonra</span>
+        <span className="text-xs text-zinc-400 tabular-nums">{tasks.length}</span>
+        <Link to="/sonra" className="ml-auto text-xs text-zinc-400 hover:text-zinc-700 hover:underline">
+          Tümü
+        </Link>
+      </div>
+      {tasks.length === 0 ? (
+        <p className="px-3 py-6 text-center text-xs leading-relaxed text-zinc-400">
+          Tarihsiz görev yok. Görev eklerken tarih vermezseniz burada toplanır.
+        </p>
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto p-2">
+          <p className="px-1 pb-1 text-[11px] leading-snug text-zinc-400">Bir güne sürükleyip bırakın.</p>
+          {tasks.map((t) => (
+            <DraggableLater key={t.id} task={t} color={colorOf(t)} hidden={t.id === draggingId} />
+          ))}
+        </div>
+      )}
+    </aside>
+  )
+}
+
+function DraggableLater({ task, color, hidden }: { task: Task; color: string; hidden: boolean }) {
+  const { setNodeRef, listeners } = useDraggable({ id: `later-${task.id}`, data: { task } })
+  return (
+    <div
+      ref={setNodeRef}
+      {...listeners}
+      className={cn('flex cursor-grab touch-none flex-col active:cursor-grabbing', hidden && 'opacity-30')}
+    >
+      <TaskLabel task={task} color={color} faded={false} />
+    </div>
+  )
+}
+
 /** Flags for the projects due on a day, in their colors. */
 function DueFlags({ due, className }: { due?: Project[]; className?: string }) {
   if (!due?.length) return null
@@ -677,6 +760,7 @@ function TaskLabel({ task, color, faded }: { task: Task; color: string; faded: b
         boxShadow: draft ? `inset 0 0 0 1px color-mix(in srgb, ${color} 45%, transparent)` : undefined,
       }}
     >
+      {task.plan_time && <span className="mr-1 font-normal text-zinc-500 tabular-nums">{task.plan_time}</span>}
       {task.title}
     </span>
   )
@@ -715,6 +799,7 @@ function WeekColumn({
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: dayKey })
   const done = tasks.filter((t) => t.status === 'done').length
+  const planned = totalEstimate(tasks.filter((t) => !isClosed(t.status)))
 
   return (
     <div data-day={dayKey} className="group/day relative flex min-w-0">
@@ -745,10 +830,19 @@ function WeekColumn({
         <span className="text-xs font-medium text-zinc-500 capitalize md:hidden">{formatWeekday(date)}</span>
         <DueFlags due={due} />
         {hasNote && <NotebookPen className="size-3.5 text-zinc-400" aria-label="Not var" />}
+        {planned > 0 && (
+          <span
+            className="ml-auto text-[11px] whitespace-nowrap text-zinc-400 tabular-nums"
+            title={`Açık görevlerin tahmini süresi: ${formatDuration(planned)}`}
+          >
+            {formatHours(planned)}
+          </span>
+        )}
         {tasks.length > 0 && (
           <span
             className={cn(
-              'mr-7 ml-auto text-[11px] tabular-nums',
+              'mr-7 text-[11px] whitespace-nowrap tabular-nums',
+              planned > 0 ? 'ml-1' : 'ml-auto',
               done === tasks.length ? 'font-medium text-emerald-600' : 'text-zinc-400',
             )}
             title={`${done} / ${tasks.length} tamamlandı`}
@@ -815,9 +909,10 @@ function WeekTask({ task, color, project }: { task: Task; color: string; project
           done ? 'text-zinc-400 line-through decoration-zinc-400/60' : 'text-zinc-800',
         )}
       >
+        {task.plan_time && <span className="mr-1 font-semibold text-zinc-500 tabular-nums">{task.plan_time}</span>}
         {task.title}
       </div>
-      <div className="mt-1 flex min-w-0 items-center gap-1 text-[11px] leading-3.5 text-zinc-500">
+      <div className="mt-1 flex min-w-0 items-center gap-1 overflow-hidden text-[11px] leading-3.5 text-zinc-500">
         <span className={cn('size-1.5 shrink-0 rounded-full', STATUS_DOT[task.status])} />
         {task.priority >= 2 && !done && (
           <Flag
@@ -826,13 +921,18 @@ function WeekTask({ task, color, project }: { task: Task; color: string; project
           />
         )}
         {task.repeat && <Repeat2 className="size-3 shrink-0" aria-label="Tekrarlayan görev" />}
+        {task.estimate_minutes != null && (
+          <span className="shrink-0 whitespace-nowrap tabular-nums" title={`Tahmini süre: ${formatDuration(task.estimate_minutes)}`}>
+            {formatHours(task.estimate_minutes)}
+          </span>
+        )}
         {task.subtasks_total > 0 && (
           <span className="inline-flex shrink-0 items-center gap-0.5 tabular-nums" title="Alt adımlar">
             <ListChecks className="size-3" />
             {task.subtasks_done}/{task.subtasks_total}
           </span>
         )}
-        <span className="shrink-0">{STATUS_LABEL[task.status]}</span>
+        <span className="min-w-0 truncate">{STATUS_LABEL[task.status]}</span>
         {project && <span className="truncate text-zinc-400">· {project}</span>}
       </div>
     </div>

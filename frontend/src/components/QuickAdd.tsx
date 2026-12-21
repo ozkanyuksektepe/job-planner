@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { CalendarDays, Flag, Plus, X } from 'lucide-react'
+import { CalendarDays, Clock, Flag, Hourglass, Plus, X } from 'lucide-react'
 import { useCreateTask, useProjects } from '../lib/hooks'
 import { parseKey } from '../lib/dates'
 import { parseQuickAdd, startOfToday, type ParseKind } from '../lib/quickParse'
@@ -18,12 +18,14 @@ type Props = {
   autoFocus?: boolean
   /** Called on Escape instead of just leaving the input. */
   onEscape?: () => void
+  /** New tasks have no day unless one is typed (the Sonra page): no date picker. */
+  undated?: boolean
 }
 
 const pickerClass =
   'h-7 shrink-0 cursor-pointer rounded-md border-0 bg-zinc-100 px-2 text-xs text-zinc-600 outline-none hover:bg-zinc-200/70 focus:ring-2 focus:ring-zinc-900/10'
 
-export default function QuickAdd({ date, projectId, autoFocus, onEscape }: Props) {
+export default function QuickAdd({ date, projectId, autoFocus, onEscape, undated }: Props) {
   const [title, setTitle] = useState('')
   const [pickedProject, setPickedProject] = useState<number | null>(null)
   const [pickedDate, setPickedDate] = useState('')
@@ -55,11 +57,14 @@ export default function QuickAdd({ date, projectId, autoFocus, onEscape }: Props
         plan_date: planDate,
         project_id: parsed.project?.id ?? projectId ?? pickedProject,
         priority: parsed.priority?.value ?? 0,
+        plan_time: parsed.time ?? null,
+        estimate_minutes: parsed.estimate?.minutes ?? null,
       },
       {
         onSuccess: () => {
           // A typed date can send the task away from the page it was typed on.
-          if (date && parsed.date && parsed.date.key !== date) toast({ message: `Görev eklendi: ${parsed.date.label}` })
+          if ((date || undated) && parsed.date && parsed.date.key !== date)
+            toast({ message: `Görev eklendi: ${parsed.date.label}` })
         },
         onError: () => setTitle((cur) => cur || raw),
       },
@@ -88,6 +93,16 @@ export default function QuickAdd({ date, projectId, autoFocus, onEscape }: Props
         onRemove={() => ignore('priority')}
       >
         {parsed.priority.label}
+      </Chip>
+    ),
+    parsed.time && (
+      <Chip key="time" icon={<Clock className="size-3" />} onRemove={() => ignore('time')}>
+        {parsed.time}
+      </Chip>
+    ),
+    parsed.estimate && (
+      <Chip key="estimate" icon={<Hourglass className="size-3" />} onRemove={() => ignore('estimate')}>
+        {parsed.estimate.label}
       </Chip>
     ),
   ].filter(Boolean)
@@ -141,7 +156,7 @@ export default function QuickAdd({ date, projectId, autoFocus, onEscape }: Props
             ))}
           </select>
         )}
-        {date === undefined && (
+        {date === undefined && !undated && (
           <input
             type="date"
             value={pickedDate}
@@ -164,8 +179,8 @@ export default function QuickAdd({ date, projectId, autoFocus, onEscape }: Props
         focused &&
         !title && (
           <p className="mt-1 pl-6 text-xs text-zinc-400">
-            İpucu: <Code>yarın</Code>, <Code>cuma</Code>, <Code>15 ocak</Code> tarih; <Code>#proje</Code> proje;{' '}
-            <Code>!yüksek</Code> öncelik belirler.
+            İpucu: <Code>yarın</Code>, <Code>cuma</Code>, <Code>15 ocak</Code> tarih; <Code>14:00</Code> saat;{' '}
+            <Code>30dk</Code>, <Code>2sa</Code> süre; <Code>#proje</Code> proje; <Code>!yüksek</Code> öncelik belirler.
           </p>
         )
       )}

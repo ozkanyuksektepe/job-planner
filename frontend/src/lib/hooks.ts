@@ -45,6 +45,7 @@ function matches(t: Task, f: TaskFilter): boolean {
   if (f.from !== undefined && f.to !== undefined) {
     if (t.plan_date == null || t.plan_date < f.from || t.plan_date > f.to) return false
   }
+  if (f.undated && t.plan_date != null) return false
   if (f.project_id !== undefined && t.project_id !== f.project_id) return false
   if (f.status !== undefined && t.status !== f.status) return false
   return true
@@ -90,6 +91,7 @@ export function useTasks(f: TaskFilter, enabled = true) {
 
 export const useDayTasks = (date: string) => useTasks({ date })
 export const useDraftTasks = () => useTasks({ status: 'draft' })
+export const useUndatedTasks = () => useTasks({ undated: true })
 
 export function useProjects() {
   return useQuery({ queryKey: qk.projects, queryFn: api.projects })
@@ -185,8 +187,9 @@ export function useCreateTask() {
     onSuccess: (task) => {
       for (const [key, list] of qc.getQueriesData<Task[]>({ queryKey: qk.tasksAll })) {
         if (!list || !matches(task, filterOf(key))) continue
-        // A day lists its newest task first; other lists are re-sorted by the refetch.
-        qc.setQueryData<Task[]>(key, filterOf(key).date ? [task, ...list] : [...list, task])
+        // A day (and the undated list) shows its newest task first; other lists are re-sorted by the refetch.
+        const f = filterOf(key)
+        qc.setQueryData<Task[]>(key, f.date || f.undated ? [task, ...list] : [...list, task])
       }
     },
     onSettled: invalidate,

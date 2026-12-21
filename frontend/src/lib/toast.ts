@@ -9,6 +9,8 @@ export type Toast = {
   undo?: () => void
   /** Runs when the toast goes away without undo being pressed. */
   onExpire?: () => void
+  /** How long it stays, in ms (default 5 s). */
+  duration?: number
 }
 
 const DURATION = 5000
@@ -26,7 +28,7 @@ export function toast(t: Omit<Toast, 'id'>): number {
   toasts = [...toasts, { ...t, id }]
   timers.set(
     id,
-    setTimeout(() => expire(id), DURATION),
+    setTimeout(() => expire(id), t.duration ?? DURATION),
   )
   emit()
   return id
@@ -54,7 +56,8 @@ export function undo(id: number) {
 /** Pauses/resumes the timer while the pointer is over a toast. */
 export function hold(id: number, paused: boolean) {
   clearTimeout(timers.get(id))
-  if (!paused && toasts.some((t) => t.id === id)) timers.set(id, setTimeout(() => expire(id), DURATION))
+  const t = toasts.find((x) => x.id === id)
+  if (!paused && t) timers.set(id, setTimeout(() => expire(id), t.duration ?? DURATION))
 }
 
 /** Runs every pending onExpire now (e.g. when the page is closing). */

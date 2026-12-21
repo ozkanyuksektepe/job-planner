@@ -3,11 +3,13 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { toast } from './lib/toast'
+import Reminders from './components/Reminders'
 import '@fontsource-variable/inter'
 import './index.css'
 import CalendarPage from './pages/CalendarPage'
 import DayPage from './pages/DayPage'
 import ApprovalPage from './pages/ApprovalPage'
+import LaterPage from './pages/LaterPage'
 import ProjectsPage from './pages/ProjectsPage'
 import ProjectPage from './pages/ProjectPage'
 import NotesPage from './pages/NotesPage'
@@ -38,10 +40,12 @@ createRoot(document.getElementById('root')!).render(
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <GlobalShortcuts />
+        <Reminders />
         <Routes>
           <Route path="/" element={<CalendarPage />} />
           <Route path="/gun/:date" element={<DayPage />} />
           <Route path="/onay" element={<ApprovalPage />} />
+          <Route path="/sonra" element={<LaterPage />} />
           <Route path="/projeler" element={<ProjectsPage />} />
           <Route path="/projeler/:id" element={<ProjectPage />} />
           <Route path="/notlar" element={<NotesPage />} />

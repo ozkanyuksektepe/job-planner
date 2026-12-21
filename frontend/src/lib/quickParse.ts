@@ -1,21 +1,26 @@
 import type { Project } from './api'
 import { addDays, formatShortDate, parseKey, relativeDayLabel, toKey } from './dates'
 import { fold } from './search'
+import { formatDuration } from './time'
 
 // Quick add understands a few words typed with the title:
 //   dates     bugün, yarın, öbür gün / yarından sonra, weekday names (the next one),
 //             15.01, 15/01/2027, 15 ocak (2027)
 //   project   #web  (start of a project name, spaces ignored)
 //   priority  !yüksek !orta !düşük  or  !3 !2 !1
+//   time      14:00, 9:30, saat 14, saat 9:30
+//   duration  30dk, 45 dk, 1sa, 1,5 sa, 2 saat, 90 dakika
 // The matched words are taken out of the title.
 
-export type ParseKind = 'date' | 'project' | 'priority'
+export type ParseKind = 'date' | 'project' | 'priority' | 'time' | 'estimate'
 
 export type QuickParse = {
   title: string
   date?: { key: string; label: string }
   project?: Pick<Project, 'id' | 'name' | 'color'>
   priority?: { value: number; label: string }
+  time?: string
+  estimate?: { minutes: number; label: string }
 }
 
 const WEEKDAYS = ['pazar', 'pazartesi', 'sali', 'carsamba', 'persembe', 'cuma', 'cumartesi'] // getDay() order
@@ -25,6 +30,27 @@ const PRIORITY_LABEL = ['', 'Düşük', 'Orta', 'Yüksek']
 
 /** Strips trailing punctuation so "yarın," still counts. */
 const clean = (w: string) => fold(w).replace(/[.,;:!?]+$/, '')
+
+/** "14:00" / "9:30" → "14:00" / "09:30"; null if it is not a time of day. */
+function asTime(w: string): string | null {
+  const m = w.match(/^(\d{1,2})(?::(\d{2}))?$/)
+  if (!m) return null
+  const h = +m[1]
+  const min = m[2] ? +m[2] : 0
+  if (h > 23 || min > 59) return null
+  return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`
+}
+
+const HOUR_WORDS = ['sa', 'saat']
+const MINUTE_WORDS = ['dk', 'dak', 'dakika']
+
+/** "1,5" + "sa" → 90; null unless the number and unit make a duration. */
+function asDuration(num: string, unit: string): number | null {
+  if (!/^\d+([.,]\d+)?$/.test(num)) return null
+  const n = Number(num.replace(',', '.'))
+  const min = HOUR_WORDS.includes(unit) ? Math.round(n * 60) : MINUTE_WORDS.includes(unit) ? Math.round(n) : 0
+  return min > 0 && min <= 24 * 60 ? min : null
+}
 
 function monthIndex(w: string): number {
   const f = clean(w)
@@ -60,6 +86,32 @@ export function parseQuickAdd(
       out.priority = { value, label: PRIORITY_LABEL[value] }
       used.add(i)
       continue
+    }
+
+    // "14:00" (a colon is needed, "15.01" is a date) or "saat 14"
+    if (!out.time && !ignore.has('time')) {
+      const next = words[i + 1] ? clean(words[i + 1]) : ''
+      const t = w.includes(':') ? asTime(w.replace(/[.,;!?]+$/, '')) : null
+      const after = f === 'saat' && next ? asTime(next) : null
+      if (t || after) {
+        out.time = (t ?? after)!
+        used.add(i)
+        if (after) used.add(++i)
+        continue
+      }
+    }
+
+    // "30dk", "1,5sa" or "2 saat"
+    if (!out.estimate && !ignore.has('estimate')) {
+      const joined = f.match(/^(\d+(?:[.,]\d+)?)([a-z]+)$/)
+      const next = words[i + 1] ? clean(words[i + 1]) : ''
+      const min = joined ? asDuration(joined[1], joined[2]) : next ? asDuration(f, next) : null
+      if (min) {
+        out.estimate = { minutes: min, label: formatDuration(min) }
+        used.add(i)
+        if (!joined) used.add(++i)
+        continue
+      }
     }
 
     if (!out.project && !ignore.has('project') && w.startsWith('#') && w.length > 1) {

@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import {
   CalendarArrowUp,
   CalendarDays,
+  CalendarOff,
   Check,
   CheckCheck,
   Flag,
@@ -281,6 +282,19 @@ function BulkBar() {
               </button>
               <button role="menuitem" className={item} onClick={() => moveTo(tomorrow)}>
                 <CalendarDays className="size-3.5 text-zinc-400" /> Yarına
+              </button>
+              <button
+                role="menuitem"
+                className={item}
+                onClick={() =>
+                  apply(
+                    tasks.filter((t) => t.plan_date != null),
+                    { plan_date: null },
+                    `${n} görev Sonraya bırakıldı`,
+                  )
+                }
+              >
+                <CalendarOff className="size-3.5 text-zinc-400" /> Sonraya (tarihsiz)
               </button>
               <label className={cn(item, 'cursor-default justify-between')}>
                 <span>Tarih seç</span>

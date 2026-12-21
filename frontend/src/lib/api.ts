@@ -21,6 +21,10 @@ export type Task = {
   status: TaskStatus
   priority: number
   plan_date: string | null
+  /** Local HH:MM, or null. */
+  plan_time: string | null
+  /** Estimated duration in minutes, or null. */
+  estimate_minutes: number | null
   sort_order: number
   approved_at: string | null
   completed_at: string | null
@@ -54,10 +58,15 @@ export type NewTask = {
   description?: string
   status?: TaskStatus
   priority?: number
+  plan_time?: string | null
+  estimate_minutes?: number | null
 }
 
 export type TaskPatch = Partial<
-  Pick<Task, 'project_id' | 'title' | 'description' | 'status' | 'priority' | 'plan_date'>
+  Pick<
+    Task,
+    'project_id' | 'title' | 'description' | 'status' | 'priority' | 'plan_date' | 'plan_time' | 'estimate_minutes'
+  >
 >
 
 /** At least one field must be set. */
@@ -68,6 +77,8 @@ export type TaskFilter = {
   to?: string
   /** Open tasks planned before this day. */
   overdue?: string
+  /** Tasks without a day. */
+  undated?: boolean
   project_id?: number
   status?: TaskStatus
 }
@@ -129,6 +140,7 @@ export const api = {
     const q = new URLSearchParams()
     if (f.date) q.set('date', f.date)
     if (f.overdue) q.set('overdue', f.overdue)
+    if (f.undated) q.set('undated', '1')
     if (f.from && f.to) {
       q.set('from', f.from)
       q.set('to', f.to)

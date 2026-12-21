@@ -7,6 +7,7 @@ import { todayKey } from '../lib/dates'
 import { isClosed } from '../lib/tasks'
 import Celebration from './Celebration'
 import DayClose from './DayClose'
+import DayLoad from './DayLoad'
 import DueSoon from './DueSoon'
 import Progress from './Progress'
 import QuickAdd, { QUICK_ADD_ID } from './QuickAdd'
@@ -32,7 +33,12 @@ export default function DayTasks({ date, aside }: { date: string; aside?: ReactN
     <Columns
       main={
         <>
-          {tasks && <Progress tasks={tasks} />}
+          {tasks && tasks.length > 0 && (
+        <div className="space-y-3">
+          <Progress tasks={tasks} />
+          <DayLoad tasks={tasks} isToday={isToday} />
+        </div>
+      )}
           <Celebration date={date} tasks={tasks} />
           {tasks && <DayClose key={date} date={date} tasks={tasks} />}
           {date === todayKey() && <DueSoon today={date} />}

@@ -1,6 +1,19 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { CalendarArrowUp, CalendarDays, Check, ChevronDown, Flag, ListChecks, Repeat2, Trash2, X } from 'lucide-react'
+import {
+  CalendarArrowUp,
+  CalendarDays,
+  Check,
+  ChevronDown,
+  Clock,
+  Flag,
+  Hourglass,
+  CalendarOff,
+  ListChecks,
+  Repeat2,
+  Trash2,
+  X,
+} from 'lucide-react'
 import type { Repeat, Task, TaskPatch, TaskStatus } from '../lib/api'
 import { snippet } from '../lib/search'
 import Highlight from './Highlight'
@@ -21,10 +34,11 @@ import {
   repeatLabel,
 } from '../lib/tasks'
 import { toast } from '../lib/toast'
+import { ESTIMATES, formatDuration } from '../lib/time'
 import { Button, cn, fieldClass, labelClass, textareaClass } from './ui'
 
 /** Where the list is shown; decides which details are redundant. */
-export type TaskContext = 'day' | 'project' | 'approval' | 'search'
+export type TaskContext = 'day' | 'later' | 'project' | 'approval' | 'search'
 
 type Props = {
   task: Task
@@ -67,8 +81,9 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
   const closed = isClosed(task.status)
   const next = NEXT_STEP[task.status]
   const overdue = !closed && task.plan_date != null && task.plan_date < todayKey()
-  const showDate = context !== 'day'
+  const showDate = context !== 'day' && context !== 'later'
   const showProject = context !== 'project' && project
+  const timeShown = task.plan_date != null && task.plan_time != null
 
   return (
     <li
@@ -144,8 +159,26 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
             </span>
           )}
 
-          {(task.priority > 0 || showDate || showProject || task.repeat || task.subtasks_total > 0) && (
+          {(task.priority > 0 ||
+            showDate ||
+            showProject ||
+            task.repeat ||
+            task.subtasks_total > 0 ||
+            timeShown ||
+            task.estimate_minutes) && (
             <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500">
+              {timeShown && (
+                <span className="inline-flex items-center gap-1 font-medium text-zinc-700 tabular-nums">
+                  <Clock className="size-3 text-zinc-400" />
+                  {task.plan_time}
+                </span>
+              )}
+              {task.estimate_minutes != null && (
+                <span className="inline-flex items-center gap-1 tabular-nums" title="Tahmini süre">
+                  <Hourglass className="size-3" />
+                  {formatDuration(task.estimate_minutes)}
+                </span>
+              )}
               {task.priority > 0 && (
                 <span className="inline-flex items-center gap-1">
                   <Flag className={cn('size-3 fill-current', PRIORITY_COLOR[task.priority])} />
@@ -342,7 +375,7 @@ function TaskEditor({
         <SubtaskList taskId={task.id} />
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
         <div>
           <label className={labelClass} htmlFor={`status-${task.id}`}>
             Durum
@@ -420,6 +453,51 @@ function TaskEditor({
             )}
           </div>
         </div>
+        <div>
+          <label className={labelClass} htmlFor={`time-${task.id}`}>
+            Saat
+          </label>
+          <div className="relative">
+            <TimeInput
+              id={`time-${task.id}`}
+              value={task.plan_time}
+              disabled={!task.plan_date}
+              onSave={(v) => save({ plan_time: v })}
+              className={cn(fieldClass, task.plan_time && 'pr-8', !task.plan_date && 'opacity-50')}
+            />
+            {task.plan_time && task.plan_date && (
+              <button
+                onClick={() => save({ plan_time: null })}
+                className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
+                title="Saati kaldır"
+                aria-label="Saati kaldır"
+              >
+                <X className="size-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+        <div>
+          <label className={labelClass} htmlFor={`estimate-${task.id}`}>
+            Süre
+          </label>
+          <select
+            id={`estimate-${task.id}`}
+            value={task.estimate_minutes ?? ''}
+            onChange={(e) => save({ estimate_minutes: e.target.value ? Number(e.target.value) : null })}
+            className={fieldClass}
+          >
+            <option value="">Yok</option>
+            {/* keep an unusual value (typed in quick add) selectable */}
+            {[...new Set([...ESTIMATES, ...(task.estimate_minutes ? [task.estimate_minutes] : [])])]
+              .sort((a, b) => a - b)
+              .map((m) => (
+                <option key={m} value={m}>
+                  {formatDuration(m)}
+                </option>
+              ))}
+          </select>
+        </div>
         <RepeatField task={task} onChange={(repeat) => changeRepeat(repeat)} pending={setRepeat.isPending} />
       </div>
 
@@ -427,6 +505,16 @@ function TaskEditor({
         <Button size="sm" icon={CalendarArrowUp} onClick={() => saveUndo({ plan_date: move.to }, move.done)}>
           {move.label}
         </Button>
+        {task.plan_date != null && !task.repeat && (
+          <Button
+            size="sm"
+            icon={CalendarOff}
+            onClick={() => saveUndo({ plan_date: null }, 'Sonraya bırakıldı')}
+            title="Tarihi kaldırır; görev Sonra listesine geçer"
+          >
+            Sonraya bırak
+          </Button>
+        )}
         {task.status !== 'cancelled' && (
           <Button size="sm" icon={X} onClick={() => saveUndo({ status: 'cancelled' }, 'Görev iptal edildi')}>
             İptal et
@@ -499,5 +587,47 @@ function RepeatField({
           ))}
       </select>
     </div>
+  )
+}
+
+/**
+ * A time field that saves only a whole time (or an emptied field when it loses focus):
+ * while the hours are typed the browser reports an empty value, which must not clear the task's time.
+ */
+function TimeInput({
+  id,
+  value,
+  disabled,
+  onSave,
+  className,
+}: {
+  id: string
+  value: string | null
+  disabled: boolean
+  onSave: (v: string | null) => void
+  className: string
+}) {
+  const [draft, setDraft] = useState(value ?? '')
+  const [prev, setPrev] = useState(value)
+  if (prev !== value) {
+    setPrev(value)
+    setDraft(value ?? '')
+  }
+  return (
+    <input
+      id={id}
+      type="time"
+      value={draft}
+      disabled={disabled}
+      title={disabled ? 'Önce bir tarih seçin' : undefined}
+      onChange={(e) => {
+        setDraft(e.target.value)
+        if (e.target.value && e.target.value !== value) onSave(e.target.value)
+      }}
+      onBlur={(e) => {
+        if (!e.target.value && value && !e.target.validity.badInput) onSave(null)
+      }}
+      className={className}
+    />
   )
 }

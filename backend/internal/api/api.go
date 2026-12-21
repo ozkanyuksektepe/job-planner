@@ -112,6 +112,7 @@ func (a *API) listTasks(w http.ResponseWriter, r *http.Request) {
 	if v := q.Get("status"); v != "" {
 		f.Status = &v
 	}
+	f.Undated = q.Get("undated") == "1" || q.Get("undated") == "true"
 	if v := q.Get("project_id"); v != "" {
 		id, err := strconv.ParseInt(v, 10, 64)
 		if err != nil {
@@ -141,7 +142,7 @@ func (a *API) getTask(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, t)
 }
 
-// POST /api/tasks {title, description?, status?, priority?, plan_date?}
+// POST /api/tasks {title, description?, status?, priority?, plan_date?, plan_time?, estimate_minutes?}
 func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		ProjectID   *int64  `json:"project_id"`
@@ -150,13 +151,15 @@ func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 		Status      string  `json:"status"`
 		Priority    int     `json:"priority"`
 		PlanDate    *string `json:"plan_date"`
+		PlanTime    *string `json:"plan_time"`
+		Estimate    *int    `json:"estimate_minutes"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
 	t, err := a.store.CreateTask(r.Context(), store.NewTask{
 		ProjectID: in.ProjectID, Title: in.Title, Description: in.Description, Status: in.Status,
-		Priority: in.Priority, PlanDate: in.PlanDate,
+		Priority: in.Priority, PlanDate: in.PlanDate, PlanTime: in.PlanTime, Estimate: in.Estimate,
 	})
 	if err != nil {
 		handleErr(w, err)
@@ -165,7 +168,7 @@ func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, t)
 }
 
-// PATCH /api/tasks/{id} with any of: project_id (null clears it), title, description, status, priority, plan_date (null clears it).
+// PATCH /api/tasks/{id} with any of: project_id (null clears it), title, description, status, priority, plan_date, plan_time, estimate_minutes (null clears these).
 func (a *API) updateTask(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -194,6 +197,12 @@ func (a *API) updateTask(w http.ResponseWriter, r *http.Request) {
 		case "plan_date":
 			p.SetPlanDate = true
 			err = json.Unmarshal(val, &p.PlanDate)
+		case "plan_time":
+			p.SetPlanTime = true
+			err = json.Unmarshal(val, &p.PlanTime)
+		case "estimate_minutes":
+			p.SetEstimate = true
+			err = json.Unmarshal(val, &p.Estimate)
 		default:
 			writeError(w, http.StatusBadRequest, "unknown field: "+key)
 			return

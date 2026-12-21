@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react
 import { Link, useLocation } from 'react-router-dom'
 import {
   CalendarDays,
+  CalendarOff,
   ChartColumn,
   DatabaseBackup,
   Inbox,
@@ -16,7 +17,8 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import { useDraftTasks, useProjects } from '../lib/hooks'
+import { useDraftTasks, useProjects, useUndatedTasks } from '../lib/hooks'
+import { isClosed } from '../lib/tasks'
 import { formatLongDate, formatWeekday } from '../lib/dates'
 import { lastDay } from '../lib/lastDay'
 import { cn, Kbd } from './ui'
@@ -24,7 +26,7 @@ import Logo from './Logo'
 import ThemeToggle from './ThemeToggle'
 
 /** Which sidebar entry is current: a section, or a project id. */
-export type NavActive = 'day' | 'approval' | 'projects' | 'notes' | 'search' | 'stats' | 'backup' | number
+export type NavActive = 'day' | 'later' | 'approval' | 'projects' | 'notes' | 'search' | 'stats' | 'backup' | number
 
 type Props = {
   active: NavActive
@@ -148,6 +150,8 @@ function Sidebar({
   onClose,
 }: Omit<Props, 'children'> & { collapsed: boolean; onToggle?: () => void; onClose?: () => void }) {
   const { data: drafts } = useDraftTasks()
+  const { data: undated } = useUndatedTasks()
+  const laterCount = undated?.filter((t) => !isClosed(t.status)).length
   const { data: projects } = useProjects()
   const activeProjects = projects?.filter((p) => !p.archived) ?? []
   const c = collapsed
@@ -214,6 +218,9 @@ function Sidebar({
           </NavItem>
           <NavItem collapsed={c} to={`/gun/${dayKey ?? lastDay()}`} icon={ListTodo} active={active === 'day'}>
             Günün planı
+          </NavItem>
+          <NavItem collapsed={c} to="/sonra" icon={CalendarOff} active={active === 'later'} count={laterCount}>
+            Sonra
           </NavItem>
           <NavItem
             collapsed={c}
