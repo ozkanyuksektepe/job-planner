@@ -109,8 +109,16 @@ export default function BackupPage() {
                   Yedek dosyaları <span className="font-medium text-zinc-300 tabular-nums">{data.backups.length}</span>
                 </h2>
                 {data.backups.length === 0 ? (
-                  <EmptyState icon={History} title="Henüz yedek yok">
-                    İlk yedek birazdan otomatik alınır; beklemek istemezseniz “Şimdi yedekle”ye basın.
+                  <EmptyState
+                    icon={History}
+                    title="Henüz yedek yok"
+                    action={
+                      <Button variant="primary" icon={DatabaseBackup} onClick={backupNow} disabled={create.isPending}>
+                        Şimdi yedekle
+                      </Button>
+                    }
+                  >
+                    İlk yedek birazdan kendiliğinden alınır; beklemek istemezseniz şimdi alabilirsiniz.
                   </EmptyState>
                 ) : (
                   <ul className="divide-y divide-zinc-100 rounded-xl border border-zinc-200/80 bg-white shadow-card">

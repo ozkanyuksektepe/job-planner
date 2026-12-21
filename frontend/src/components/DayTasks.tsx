@@ -1,14 +1,15 @@
 import { useState } from 'react'
-import { AlertCircle, CalendarArrowDown, ListTodo } from 'lucide-react'
+import { AlertCircle, CalendarArrowDown, CalendarCheck2, CalendarClock, History, Plus } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { useDayTasks, useReorderTasks, useTasks, useUpdateWithUndo } from '../lib/hooks'
 import { todayKey } from '../lib/dates'
 import { isClosed } from '../lib/tasks'
 import Celebration from './Celebration'
 import DayClose from './DayClose'
 import Progress from './Progress'
-import QuickAdd from './QuickAdd'
+import QuickAdd, { QUICK_ADD_ID } from './QuickAdd'
 import TaskSection from './TaskSection'
-import { Button, EmptyState, Spinner } from './ui'
+import { Button, buttonClass, EmptyState, Spinner } from './ui'
 
 export default function DayTasks({ date }: { date: string }) {
   const { data: tasks, isPending, error } = useDayTasks(date)
@@ -38,10 +39,7 @@ export default function DayTasks({ date }: { date: string }) {
       {isPending ? (
         <Spinner />
       ) : tasks && tasks.length === 0 ? (
-        <EmptyState icon={ListTodo} title="Bu gün için görev yok">
-          Yukarıdan ilk görevi ekleyin. Yeni görevler <b className="font-medium text-zinc-700">Taslak</b> olarak
-          başlar; onaylayıp takibe alırsınız.
-        </EmptyState>
+        <EmptyDay date={date} />
       ) : (
         <>
           <TaskSection
@@ -100,5 +98,44 @@ function OverdueTasks({
         </Button>
       }
     />
+  )
+}
+
+/** No tasks on this day: what to do depends on whether it is today, ahead or past. */
+function EmptyDay({ date }: { date: string }) {
+  const today = todayKey()
+  const addButton = (
+    <Button variant="primary" icon={Plus} onClick={() => document.getElementById(QUICK_ADD_ID)?.focus()}>
+      Görev ekle
+    </Button>
+  )
+  if (date === today) {
+    return (
+      <EmptyState icon={CalendarCheck2} title="Bugün için plan yok" action={addButton}>
+        Güne bir görevle başlayın. Kutuya yazıp Enter'a basın; <b className="font-medium text-zinc-700">yarın</b>,{' '}
+        <b className="font-medium text-zinc-700">#proje</b>, <b className="font-medium text-zinc-700">!yüksek</b> gibi
+        kelimeleri de anlar.
+      </EmptyState>
+    )
+  }
+  if (date > today) {
+    return (
+      <EmptyState icon={CalendarClock} title="Bu gün için henüz plan yok" action={addButton}>
+        Şimdiden görev ekleyin ya da takvimde bir görevi bu güne sürükleyin.
+      </EmptyState>
+    )
+  }
+  return (
+    <EmptyState
+      icon={History}
+      title="Bu güne görev planlanmamış"
+      action={
+        <Link to={`/gun/${today}`} className={buttonClass('secondary', 'md')}>
+          Bugüne git
+        </Link>
+      }
+    >
+      Geçmiş bir güne de not ya da görev ekleyebilirsiniz.
+    </EmptyState>
   )
 }

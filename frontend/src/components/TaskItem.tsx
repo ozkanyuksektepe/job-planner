@@ -52,7 +52,9 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
       ? saveUndo({ status }, 'Görev tamamlandı')
       : status === 'cancelled'
         ? saveUndo({ status }, 'Görev iptal edildi')
-        : save({ status })
+        : status === 'approved' && task.status === 'draft'
+          ? saveUndo({ status }, 'Görev onaylandı')
+          : save({ status })
   const { data: projects } = useProjects()
   const project = task.project_id != null ? projects?.find((p) => p.id === task.project_id) : undefined
 

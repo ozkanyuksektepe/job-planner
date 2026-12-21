@@ -1,15 +1,16 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Archive, ArchiveRestore, ChevronRight, ListTodo, Pencil, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, ChevronRight, FolderSearch, ListTodo, Pencil, Plus, Trash2 } from 'lucide-react'
 import Layout from '../components/Layout'
 import { ConfirmModal } from '../components/Modal'
 import Progress from '../components/Progress'
 import ProjectDialog from '../components/ProjectDialog'
-import QuickAdd from '../components/QuickAdd'
+import QuickAdd, { QUICK_ADD_ID } from '../components/QuickAdd'
 import TaskSection from '../components/TaskSection'
-import { Button, EmptyState, IconButton, Page, PageHeader, Spinner } from '../components/ui'
+import { Button, buttonClass, EmptyState, IconButton, Page, PageHeader, Spinner } from '../components/ui'
 import { useDeleteProject, useProject, useTasks, useUpdateProject } from '../lib/hooks'
 import { isClosed } from '../lib/tasks'
+import { toast } from '../lib/toast'
 
 export default function ProjectPage() {
   const id = Number(useParams().id)
@@ -24,6 +25,17 @@ export default function ProjectPage() {
   const [expanded, setExpanded] = useState<number | null>(null)
   const toggle = (tid: number) => setExpanded((cur) => (cur === tid ? null : tid))
 
+  // Archiving is a toggle, so the toast can offer to flip it back.
+  const setArchived = (archived: boolean) => {
+    const flip = (to: boolean) =>
+      update.mutate(
+        { id, patch: { archived: to } },
+        { onError: (e) => toast({ message: `Proje ${to ? 'arşivlenemedi' : 'arşivden çıkarılamadı'}: ${e.message}` }) },
+      )
+    flip(archived)
+    toast({ message: archived ? 'Proje arşivlendi' : 'Proje arşivden çıkarıldı', undo: () => flip(!archived) })
+  }
+
   if (!project) {
     return (
       <Layout active="projects">
@@ -32,10 +44,10 @@ export default function ProjectPage() {
             <Spinner />
           ) : (
             <EmptyState
-              icon={ListTodo}
+              icon={FolderSearch}
               title="Proje bulunamadı"
               action={
-                <Link to="/projeler" className="text-sm font-medium text-zinc-900 underline underline-offset-4">
+                <Link to="/projeler" className={buttonClass('secondary', 'md')}>
                   Projelere dön
                 </Link>
               }
@@ -92,7 +104,7 @@ export default function ProjectPage() {
               </Button>
               <Button
                 icon={project.archived ? ArchiveRestore : Archive}
-                onClick={() => update.mutate({ id: project.id, patch: { archived: !project.archived } })}
+                onClick={() => setArchived(!project.archived)}
               >
                 {project.archived ? 'Arşivden çıkar' : 'Arşivle'}
               </Button>
@@ -113,8 +125,16 @@ export default function ProjectPage() {
           </div>
 
           {tasks && list.length === 0 ? (
-            <EmptyState icon={ListTodo} title="Bu projede henüz görev yok">
-              Görevleri yazın; tarih vermek isterseniz kutunun yanındaki tarihi seçin, yoksa tarihsiz kalır.
+            <EmptyState
+              icon={ListTodo}
+              title="Bu projede henüz görev yok"
+              action={
+                <Button variant="primary" icon={Plus} onClick={() => document.getElementById(QUICK_ADD_ID)?.focus()}>
+                  İlk görevi ekle
+                </Button>
+              }
+            >
+              Projenin işlerini yazın. Tarih verirseniz o günün planına düşer; vermezseniz tarihsiz kalır.
             </EmptyState>
           ) : (
             <>
@@ -138,8 +158,9 @@ export default function ProjectPage() {
         open={confirmDelete}
         onClose={() => setConfirmDelete(false)}
         onConfirm={() => {
+          const name = project.name
           navigate('/projeler', { replace: true })
-          del.mutate(project.id)
+          del.mutate(project.id, { onSuccess: () => toast({ message: `“${name}” projesi silindi` }) })
         }}
         title="Proje silinsin mi?"
         message={

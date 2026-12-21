@@ -31,6 +31,14 @@ function NoteEditor({ date, initial }: { date: string; initial: string }) {
   }, [body])
   useEffect(() => () => commitRef.current(), []) // save pending text when leaving the day
 
+  // Opened as /gun/…#gunun-notu (from the notes page): bring the note into view, ready to type.
+  const area = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    if (window.location.hash !== '#gunun-notu') return
+    area.current?.scrollIntoView({ block: 'center' })
+    area.current?.focus({ preventScroll: true })
+  }, [])
+
   const pending = save.isPending || body !== lastSaved.current
 
   return (
@@ -59,6 +67,7 @@ function NoteEditor({ date, initial }: { date: string; initial: string }) {
         </span>
       </div>
       <textarea
+        ref={area}
         id={`note-${date}`}
         value={body}
         onChange={(e) => setBody(e.target.value)}

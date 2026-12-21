@@ -4,6 +4,7 @@ import type { Project } from '../lib/api'
 import { useCreateProject, useUpdateProject } from '../lib/hooks'
 import Modal from './Modal'
 import { Button, cn, fieldClass, labelClass, textareaClass } from './ui'
+import { toast } from '../lib/toast'
 
 export const PROJECT_COLORS = [
   '#6366f1', // indigo
@@ -50,7 +51,15 @@ function ProjectForm({ onClose, project, onCreated }: Props) {
     const n = name.trim()
     if (!n) return
     if (project) {
-      update.mutate({ id: project.id, patch: { name: n, description, color } }, { onSuccess: onClose })
+      update.mutate(
+        { id: project.id, patch: { name: n, description, color } },
+        {
+          onSuccess: () => {
+            onClose()
+            toast({ message: 'Proje güncellendi' })
+          },
+        },
+      )
     } else {
       create.mutate(
         { name: n, description, color },
@@ -58,6 +67,7 @@ function ProjectForm({ onClose, project, onCreated }: Props) {
           onSuccess: (p) => {
             onClose()
             onCreated?.(p)
+            toast({ message: `“${p.name}” projesi oluşturuldu` })
           },
         },
       )

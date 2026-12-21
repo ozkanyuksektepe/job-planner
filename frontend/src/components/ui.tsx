@@ -122,25 +122,66 @@ export function SectionLabel({ children, className }: { children: ReactNode; cla
   )
 }
 
+/**
+ * An empty list or page: a small drawing (a task card with the given icon as a badge), what
+ * is missing, and what to do next. tone "success" is for "nothing left to do".
+ */
 export function EmptyState({
   icon: Icon,
   title,
   children,
   action,
+  tone = 'accent',
 }: {
   icon: LucideIcon
   title: string
   children?: ReactNode
   action?: ReactNode
+  tone?: 'accent' | 'success'
 }) {
   return (
-    <div className="flex flex-col items-center rounded-xl border border-dashed border-zinc-200 px-6 py-14 text-center">
-      <div className="mb-4 flex size-11 items-center justify-center rounded-full bg-zinc-100 text-zinc-400">
-        <Icon className="size-5" />
-      </div>
-      <h3 className="text-sm font-semibold text-zinc-900">{title}</h3>
-      {children && <p className="mt-1 max-w-sm text-sm text-zinc-500">{children}</p>}
-      {action && <div className="mt-5">{action}</div>}
+    <div className="flex flex-col items-center rounded-xl border border-dashed border-zinc-200 px-6 py-12 text-center">
+      <EmptyDrawing icon={Icon} tone={tone} />
+      <h3 className="text-[15px] font-semibold text-zinc-900">{title}</h3>
+      {children && <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-zinc-500">{children}</p>}
+      {action && <div className="mt-5 flex flex-wrap items-center justify-center gap-2">{action}</div>}
+    </div>
+  )
+}
+
+/** Two tilted cards behind a blank task card, with the icon as a badge and a few sparkles. */
+function EmptyDrawing({ icon: Icon, tone }: { icon: LucideIcon; tone: 'accent' | 'success' }) {
+  const line = (w: string, check = false) => (
+    <span className="flex items-center gap-1.5">
+      <span
+        className={cn(
+          'size-2.5 shrink-0 rounded-full border',
+          check ? 'border-emerald-500 bg-emerald-500' : 'border-zinc-300',
+        )}
+      />
+      <span className={cn('h-1.5 rounded-full bg-zinc-200', w)} />
+    </span>
+  )
+  return (
+    <div aria-hidden className="relative mb-6 h-[4.5rem] w-28">
+      <span className="absolute inset-x-4 top-0 h-16 -rotate-[7deg] rounded-xl border border-zinc-200 bg-zinc-50" />
+      <span className="absolute inset-x-4 top-0 h-16 rotate-[7deg] rounded-xl border border-zinc-200 bg-zinc-50" />
+      <span className="absolute inset-x-2.5 top-1 flex h-16 flex-col justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 shadow-card">
+        {line('w-12', tone === 'success')}
+        {line('w-9', tone === 'success')}
+        {line('w-14')}
+      </span>
+      <span
+        className={cn(
+          'absolute -right-1 -bottom-2 flex size-9 items-center justify-center rounded-full text-on-color shadow-card ring-4 ring-white',
+          tone === 'success' ? 'bg-emerald-500' : 'bg-accent-600',
+        )}
+      >
+        <Icon className="size-4" strokeWidth={2.25} />
+      </span>
+      <span className="absolute -top-1 -left-1 size-1.5 rounded-full bg-accent-200" />
+      <span className="absolute top-3 -right-2 size-1 rounded-full bg-accent-200" />
+      <span className="absolute bottom-1 -left-3 size-1 rounded-full bg-zinc-300" />
     </div>
   )
 }

@@ -16,6 +16,9 @@ import {
 import { isClosed } from './tasks'
 import { toast } from './toast'
 
+/** Mutations whose callers show their own error; the rest get a toast (see main.tsx). */
+const SHOWS_OWN_ERROR = { showsOwnError: true }
+
 export const qk = {
   calendar: (from: string, to: string) => ['calendar', from, to] as const,
   calendarAll: ['calendar'] as const,
@@ -129,6 +132,7 @@ export function useSaveNote(date: string) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (body: string) => api.putNote(date, body),
+    meta: SHOWS_OWN_ERROR,
     onSuccess: (note) => qc.setQueryData(qk.note(date), note),
     onSettled: () =>
       Promise.all([
@@ -177,6 +181,7 @@ export function useCreateTask() {
   const invalidate = useInvalidateAll()
   return useMutation({
     mutationFn: (t: NewTask) => api.createTask(t),
+    meta: SHOWS_OWN_ERROR,
     onSuccess: (task) => {
       for (const [key, list] of qc.getQueriesData<Task[]>({ queryKey: qk.tasksAll })) {
         if (!list || !matches(task, filterOf(key))) continue
@@ -273,6 +278,7 @@ export function useSetRepeat() {
   const invalidate = useInvalidateAll()
   return useMutation({
     mutationFn: ({ id, repeat }: { id: number; repeat: Repeat | null }) => api.setRepeat(id, repeat),
+    meta: SHOWS_OWN_ERROR,
     onSettled: invalidate,
   })
 }
@@ -303,7 +309,10 @@ export function useDeleteTaskWithUndo() {
       undo: () => setHidden(task.id, false),
       onExpire: () => {
         fetch(`/api/tasks/${task.id}`, { method: 'DELETE', keepalive: true })
-          .catch(() => undefined)
+          .then((res) => {
+            if (!res.ok && res.status !== 404) throw new Error(res.statusText)
+          })
+          .catch(() => toast({ message: `“${short(task.title)}” silinemedi` }))
           .finally(() => {
             void invalidate().then(() => setHidden(task.id, false))
           })
@@ -363,6 +372,7 @@ export function useCreateProject() {
   const invalidate = useInvalidateAll()
   return useMutation({
     mutationFn: (p: NewProject) => api.createProject(p),
+    meta: SHOWS_OWN_ERROR,
     onSettled: invalidate,
   })
 }
@@ -372,6 +382,7 @@ export function useUpdateProject() {
   const invalidate = useInvalidateAll()
   return useMutation({
     mutationFn: ({ id, patch }: { id: number; patch: ProjectPatch }) => api.updateProject(id, patch),
+    meta: SHOWS_OWN_ERROR,
     onMutate: async ({ id, patch }) => {
       await qc.cancelQueries({ queryKey: qk.projects })
       const prev = qc.getQueryData<Project[]>(qk.projects)
@@ -402,6 +413,7 @@ export function useCreateBackup() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: api.createBackup,
+    meta: SHOWS_OWN_ERROR,
     onSettled: () => qc.invalidateQueries({ queryKey: qk.backups }),
   })
 }

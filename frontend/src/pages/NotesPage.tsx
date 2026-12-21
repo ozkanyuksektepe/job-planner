@@ -1,9 +1,9 @@
 import { Link } from 'react-router-dom'
 import { NotebookPen } from 'lucide-react'
 import Layout from '../components/Layout'
-import { EmptyState, Page, PageHeader, Spinner } from '../components/ui'
+import { buttonClass, EmptyState, Page, PageHeader, Spinner } from '../components/ui'
 import { useNotes } from '../lib/hooks'
-import { formatLongDate, formatWeekday, parseKey, relativeDayLabel } from '../lib/dates'
+import { formatLongDate, formatWeekday, parseKey, relativeDayLabel, todayKey } from '../lib/dates'
 
 /** All day notes, newest day first. */
 export default function NotesPage() {
@@ -17,8 +17,16 @@ export default function NotesPage() {
         {isPending ? (
           <Spinner />
         ) : notes?.length === 0 ? (
-          <EmptyState icon={NotebookPen} title="Henüz not yok">
-            Herhangi bir günün sayfasındaki “Günün notu” alanına yazdıklarınız burada listelenir.
+          <EmptyState
+            icon={NotebookPen}
+            title="Henüz not yok"
+            action={
+              <Link to={`/gun/${todayKey()}#gunun-notu`} className={buttonClass('primary', 'md')}>
+                Bugünün notunu yaz
+              </Link>
+            }
+          >
+            Günlerin sayfasındaki “Günün notu” alanına yazdıklarınız burada, yeniden eskiye listelenir.
           </EmptyState>
         ) : (
           <ol className="relative space-y-3 before:absolute before:top-3 before:bottom-3 before:left-[7px] before:w-px before:bg-zinc-200">

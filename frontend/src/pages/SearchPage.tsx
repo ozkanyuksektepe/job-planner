@@ -1,13 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ChevronRight, NotebookPen, Search, SearchX } from 'lucide-react'
+import { ChevronRight, NotebookPen, Plus, Search, SearchX } from 'lucide-react'
 import Layout from '../components/Layout'
 import Highlight from '../components/Highlight'
 import TaskSection from '../components/TaskSection'
-import { EmptyState, Kbd, Page } from '../components/ui'
-import { useSearch } from '../lib/hooks'
+import { Button, EmptyState, Kbd, Page } from '../components/ui'
+import { useCreateTask, useSearch } from '../lib/hooks'
+import { toast } from '../lib/toast'
 import { searchTerms, snippet } from '../lib/search'
-import { formatLongDate, parseKey } from '../lib/dates'
+import { formatLongDate, parseKey, todayKey } from '../lib/dates'
 
 export default function SearchPage() {
   const [params, setParams] = useSearchParams()
@@ -26,6 +27,19 @@ export default function SearchPage() {
   const { data, isFetching } = useSearch(q)
   const terms = searchTerms(q)
   const count = data ? data.tasks.length + data.projects.length + data.notes.length : 0
+
+  // Nothing found: offer to add what was searched as a task for today.
+  const create = useCreateTask()
+  const resetCreate = create.reset
+  useEffect(() => resetCreate(), [q, resetCreate])
+  const addAsTask = () =>
+    create.mutate(
+      { title: q.trim(), plan_date: todayKey() },
+      {
+        onSuccess: () => toast({ message: 'Görev bugüne eklendi' }),
+        onError: (e) => toast({ message: `Görev eklenemedi: ${e.message}` }),
+      },
+    )
 
   return (
     <Layout active="search">
@@ -54,9 +68,22 @@ export default function SearchPage() {
         </p>
 
         <div className="mt-10 space-y-8">
-          {!q.trim() ? null : data && count === 0 ? (
-            <EmptyState icon={SearchX} title="Sonuç bulunamadı">
-              “{q}” için görev, proje veya not yok. Farklı bir kelime deneyin.
+          {!q.trim() ? (
+            <EmptyState icon={Search} title="Ne arıyorsunuz?">
+              Görev başlıkları ve açıklamaları, projeler ve günlerin notları aranır. Her yerden <Kbd>⌘K</Kbd> ile ya
+              da yazı alanı dışındayken <Kbd>/</Kbd> ile açılır.
+            </EmptyState>
+          ) : data && count === 0 ? (
+            <EmptyState
+              icon={SearchX}
+              title="Sonuç bulunamadı"
+              action={
+                <Button icon={Plus} onClick={addAsTask} disabled={create.isPending || create.isSuccess}>
+                  {create.isSuccess ? 'Eklendi' : `“${q.trim()}” görevini bugüne ekle`}
+                </Button>
+              }
+            >
+              “{q}” için görev, proje veya not yok. Farklı bir kelime deneyin ya da bunu yeni görev olarak ekleyin.
             </EmptyState>
           ) : (
             data && (

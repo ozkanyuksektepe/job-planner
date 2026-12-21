@@ -1,7 +1,8 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { toast } from './lib/toast'
 import '@fontsource-variable/inter'
 import './index.css'
 import CalendarPage from './pages/CalendarPage'
@@ -16,8 +17,20 @@ import BackupPage from './pages/BackupPage'
 import GlobalShortcuts from './components/GlobalShortcuts'
 import Toaster from './components/Toaster'
 
+// A failed change is never silent: unless its caller shows the error itself, a toast says so
+// (once, when several changes fail together).
+let lastError = { message: '', at: 0 }
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: true } },
+  mutationCache: new MutationCache({
+    onError: (error, _vars, _ctx, mutation) => {
+      if (mutation.meta?.showsOwnError) return
+      const message = `Kaydedilemedi: ${error.message}`
+      if (message === lastError.message && Date.now() - lastError.at < 2000) return
+      lastError = { message, at: Date.now() }
+      toast({ message })
+    },
+  }),
 })
 
 createRoot(document.getElementById('root')!).render(

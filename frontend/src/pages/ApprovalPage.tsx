@@ -1,16 +1,17 @@
 import { useState } from 'react'
-import { CheckCheck, Inbox } from 'lucide-react'
+import { CheckCheck } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import Layout from '../components/Layout'
 import QuickAdd from '../components/QuickAdd'
 import TaskSection from '../components/TaskSection'
-import { Button, EmptyState, Page, PageHeader, Spinner } from '../components/ui'
-import { useDraftTasks, useUpdateTask } from '../lib/hooks'
+import { Button, buttonClass, EmptyState, Page, PageHeader, Spinner } from '../components/ui'
+import { useDraftTasks, useUpdateWithUndo } from '../lib/hooks'
 import { todayKey } from '../lib/dates'
 
 /** Every draft task, across days and projects, waiting to be approved. */
 export default function ApprovalPage() {
   const { data: drafts, isPending } = useDraftTasks()
-  const update = useUpdateTask()
+  const updateWithUndo = useUpdateWithUndo()
   const [expanded, setExpanded] = useState<number | null>(null)
   const toggle = (id: number) => setExpanded((cur) => (cur === id ? null : id))
 
@@ -23,7 +24,7 @@ export default function ApprovalPage() {
     { title: 'Tarihsiz', tasks: list.filter((t) => t.plan_date == null) },
   ]
 
-  const approveAll = () => list.forEach((t) => update.mutate({ id: t.id, patch: { status: 'approved' } }))
+  const approveAll = () => updateWithUndo(list, { status: 'approved' }, `${list.length} görev onaylandı`)
 
   return (
     <Layout active="approval">
@@ -46,8 +47,17 @@ export default function ApprovalPage() {
           {isPending ? (
             <Spinner />
           ) : list.length === 0 ? (
-            <EmptyState icon={Inbox} title="Onay bekleyen görev yok">
-              Yeni eklenen görevler burada toplanır. Şu an her şey onaylanmış görünüyor.
+            <EmptyState
+              icon={CheckCheck}
+              tone="success"
+              title="Her şey onaylı"
+              action={
+                <Link to={`/gun/${today}`} className={buttonClass('secondary', 'md')}>
+                  Bugünün planına git
+                </Link>
+              }
+            >
+              Yeni eklenen görevler taslak olarak burada toplanır; şu an bekleyen yok.
             </EmptyState>
           ) : (
             groups.map((g) => (
