@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Check, NotebookPen } from 'lucide-react'
 import { useDayNote, useSaveNote } from '../lib/hooks'
 import { cn } from './ui'
+import MarkdownField, { type MarkdownFieldHandle } from './MarkdownField'
 
 /** The day's free-text note; saves itself shortly after typing stops. */
 export default function DayNote({ date }: { date: string }) {
@@ -32,17 +33,20 @@ function NoteEditor({ date, initial }: { date: string; initial: string }) {
   useEffect(() => () => commitRef.current(), []) // save pending text when leaving the day
 
   // Opened as /gun/…#gunun-notu (from the notes page): bring the note into view, ready to type.
-  const area = useRef<HTMLTextAreaElement>(null)
+  const field = useRef<MarkdownFieldHandle>(null)
+  const section = useRef<HTMLElement>(null)
   useEffect(() => {
     if (window.location.hash !== '#gunun-notu') return
-    area.current?.scrollIntoView({ block: 'center' })
-    area.current?.focus({ preventScroll: true })
+    section.current?.scrollIntoView({ block: 'center' })
+    field.current?.edit()
   }, [])
 
   const pending = save.isPending || body !== lastSaved.current
 
   return (
-    <section className="rounded-xl border border-zinc-200/80 bg-white shadow-card transition focus-within:border-zinc-300 focus-within:ring-4 focus-within:ring-zinc-900/5">
+    <section
+      ref={section}
+      className="rounded-xl border border-zinc-200/80 bg-white shadow-card transition focus-within:border-zinc-300 focus-within:ring-4 focus-within:ring-zinc-900/5">
       <div className="flex items-center gap-2 px-4 pt-3.5">
         <NotebookPen className="size-4 text-zinc-400" />
         <label htmlFor={`note-${date}`} className="text-[13px] font-semibold text-zinc-900">
@@ -66,15 +70,16 @@ function NoteEditor({ date, initial }: { date: string; initial: string }) {
           ) : null}
         </span>
       </div>
-      <textarea
-        ref={area}
+      <MarkdownField
+        ref={field}
         id={`note-${date}`}
         value={body}
-        onChange={(e) => setBody(e.target.value)}
-        onBlur={commit}
+        onChange={setBody}
+        onCommit={commit}
         rows={5}
-        placeholder="Bu günle ilgili notlar, fikirler, toplantı özetleri…"
+        placeholder="Bu günle ilgili notlar, fikirler, toplantı özetleri… (- [ ] ile yapılacak listesi)"
         className="block w-full resize-y rounded-b-xl bg-transparent px-4 pt-2 pb-4 text-sm leading-relaxed text-zinc-800 outline-none placeholder:text-zinc-400"
+        viewClassName="min-h-24 rounded-b-xl px-4 pt-2 pb-4 outline-none"
       />
     </section>
   )

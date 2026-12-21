@@ -1,24 +1,27 @@
 import { useEffect } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { isTypingTarget, openOverlay } from '../lib/palette'
 
-/** ⌘K / Ctrl+K anywhere, or "/" outside text fields, opens search. */
+/** ⌘K / Ctrl+K anywhere, or "/" outside text fields, opens the command palette; "?" lists the shortcuts. */
 export default function GlobalShortcuts() {
-  const navigate = useNavigate()
-  const { pathname } = useLocation()
-
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const typing = e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable]')
-      const cmdK = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k'
-      const slash = e.key === '/' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey
-      if (!cmdK && !slash) return
-      e.preventDefault()
-      if (pathname === '/ara') document.getElementById('search-input')?.focus()
-      else navigate('/ara')
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        openOverlay('palette')
+        return
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return
+      if (e.key === '/') {
+        e.preventDefault()
+        openOverlay('palette')
+      } else if (e.key === '?') {
+        e.preventDefault()
+        openOverlay('shortcuts')
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [navigate, pathname])
+  }, [])
 
   return null
 }

@@ -1,8 +1,9 @@
 import { Link } from 'react-router-dom'
 import { NotebookPen } from 'lucide-react'
 import Layout from '../components/Layout'
-import { buttonClass, EmptyState, Page, PageHeader, Spinner } from '../components/ui'
+import { buttonClass, cn, EmptyState, Page, PageHeader, Spinner } from '../components/ui'
 import { useNotes } from '../lib/hooks'
+import { renderMarkdown } from '../lib/markdown'
 import { formatLongDate, formatWeekday, parseKey, relativeDayLabel, todayKey } from '../lib/dates'
 
 /** All day notes, newest day first. */
@@ -49,7 +50,16 @@ export default function NotesPage() {
                         </span>
                       )}
                     </div>
-                    <p className="line-clamp-4 text-sm leading-relaxed whitespace-pre-line text-zinc-600">{n.body}</p>
+                    <div
+                      className={cn(
+                        'md max-h-40 overflow-hidden text-zinc-600',
+                        // long notes fade out at the cut instead of ending mid-line
+                        (n.body.length > 360 || n.body.split('\n').length > 6) &&
+                          '[mask-image:linear-gradient(to_bottom,black_70%,transparent)]',
+                      )}
+                    >
+                      {renderMarkdown(n.body, { plainLinks: true })}
+                    </div>
                   </Link>
                 </li>
               )

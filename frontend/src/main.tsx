@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { toast } from './lib/toast'
 import Reminders from './components/Reminders'
+import CommandPalette from './components/CommandPalette'
 import '@fontsource-variable/inter'
 import './index.css'
 import CalendarPage from './pages/CalendarPage'
@@ -43,6 +44,7 @@ createRoot(document.getElementById('root')!).render(
       <BrowserRouter>
         <GlobalShortcuts />
         <Reminders />
+        <CommandPalette />
         <Routes>
           <Route path="/" element={<CalendarPage />} />
           <Route path="/gun/:date" element={<DayPage />} />

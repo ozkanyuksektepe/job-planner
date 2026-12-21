@@ -8,6 +8,7 @@ import Progress from '../components/Progress'
 import ProjectDialog from '../components/ProjectDialog'
 import QuickAdd, { QUICK_ADD_ID } from '../components/QuickAdd'
 import { SelectionProvider } from '../components/Selection'
+import { TaskCursorProvider } from '../components/TaskCursor'
 import TaskSection from '../components/TaskSection'
 import { Button, buttonClass, Columns, EmptyState, IconButton, Page, PageHeader, Spinner } from '../components/ui'
 import { useDeleteProject, useProject, useTasks, useUpdateProject } from '../lib/hooks'
@@ -126,6 +127,7 @@ export default function ProjectPage() {
         />
 
         <SelectionProvider ids={[...drafts, ...active, ...closed].map((t) => t.id)}>
+          <TaskCursorProvider>
           <Columns
             main={
               <>
@@ -180,6 +182,7 @@ export default function ProjectPage() {
               )
             }
           />
+        </TaskCursorProvider>
         </SelectionProvider>
       </Page>
 

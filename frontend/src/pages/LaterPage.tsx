@@ -3,6 +3,7 @@ import { CalendarOff } from 'lucide-react'
 import Layout from '../components/Layout'
 import QuickAdd from '../components/QuickAdd'
 import { SelectionProvider } from '../components/Selection'
+import { OpenTaskFromUrl, TaskCursorProvider } from '../components/TaskCursor'
 import TaskSection from '../components/TaskSection'
 import { EmptyState, Page, PageHeader, Spinner } from '../components/ui'
 import { useUndatedTasks } from '../lib/hooks'
@@ -37,6 +38,8 @@ export default function LaterPage() {
             </EmptyState>
           ) : (
             <SelectionProvider ids={[...open, ...closed].map((t) => t.id)}>
+              <TaskCursorProvider>
+              <OpenTaskFromUrl open={setExpanded} />
               <TaskSection
                 title="Açık"
                 tasks={open}
@@ -57,6 +60,7 @@ export default function LaterPage() {
                   selectToggle={open.length === 0}
                 />
               </div>
+              </TaskCursorProvider>
             </SelectionProvider>
           )}
         </div>

@@ -17,9 +17,13 @@ import {
 } from 'lucide-react'
 import type { Repeat, Task, TaskPatch, TaskStatus } from '../lib/api'
 import { snippet } from '../lib/search'
+import { plainText } from '../lib/markdown'
+import MarkdownField from './MarkdownField'
 import Highlight from './Highlight'
 import StatusMenu from './StatusMenu'
 import { SelectBox, useSelection } from './Selection'
+import { useTaskCursor } from './TaskCursor'
+import { isTypingTarget } from '../lib/palette'
 import SubtaskList from './SubtaskList'
 import { useDeleteTaskWithUndo, useProjects, useSetRepeat, useUpdateTask, useUpdateWithUndo } from '../lib/hooks'
 import { addDays, formatShortDate, parseKey, toKey, todayKey } from '../lib/dates'
@@ -89,9 +93,65 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
   const timeShown = task.plan_date != null && task.plan_time != null
   const postponedShown = !isClosed(task.status) && task.postpone_count >= POSTPONE_SHOW
 
+  // Keyboard cursor (J/K): the row it is on answers the task keys.
+  const cursor = useTaskCursor()
+  const active = cursor?.active === task.id
+  const remove = useDeleteTaskWithUndo()
+  const rowRef = useRef<HTMLLIElement | null>(null)
+  const keysRef = useRef<(e: KeyboardEvent) => void>(() => {})
+  keysRef.current = (e) => {
+    const today = todayKey()
+    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
+    const act = (fn: () => void) => {
+      e.preventDefault()
+      fn()
+    }
+    switch (key) {
+      case 'Enter':
+      case 'o':
+        return act(onToggle)
+      case 'x':
+      case ' ':
+        return act(() => !selecting && setStatus(task.status === 'done' ? 'approved' : 'done'))
+      case 'a':
+        return next && act(() => setStatus(next.to))
+      case 'y': {
+        const from = task.plan_date && task.plan_date >= today ? task.plan_date : today
+        const to = task.plan_date == null ? today : toKey(addDays(parseKey(from)!, 1))
+        return act(() =>
+          saveUndo({ plan_date: to }, `${task.plan_date == null ? 'Planlandı' : 'Taşındı'}: ${formatShortDate(parseKey(to)!)}`),
+        )
+      }
+      case 's':
+        return task.plan_date != null && act(() => saveUndo({ plan_date: null }, 'Sonraya bırakıldı'))
+      case '0':
+      case '1':
+      case '2':
+      case '3':
+        return act(() => save({ priority: Number(key) }))
+      case 'Delete':
+      case 'Backspace':
+        return act(() => remove(task))
+    }
+  }
+  useEffect(() => {
+    if (!active) return
+    rowRef.current?.scrollIntoView({ block: 'nearest' })
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return
+      keysRef.current(e)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [active])
+
   return (
     <li
-      ref={sortable?.ref}
+      ref={(el) => {
+        rowRef.current = el
+        sortable?.ref(el)
+      }}
+      data-task-row={task.id}
       style={sortable?.style}
       className={cn(
         // rows round their own corners so the card needs no overflow clipping (dragged rows can lift out)
@@ -99,6 +159,7 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
         menuOpen && 'z-20',
         selected ? 'bg-accent-50' : expanded && !selecting ? 'bg-zinc-50/70' : 'bg-white hover:bg-zinc-50/80',
         sortable?.dragging && 'z-10 rounded-xl shadow-pop ring-1 ring-zinc-200',
+        active && 'z-[1] ring-2 ring-accent-400/70 ring-inset',
       )}
     >
       {!closed && PRIORITY_BAR[task.priority] && (
@@ -136,6 +197,7 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
 
         <button
           onClick={(e) => {
+            cursor?.setActive(task.id)
             // ⌘/Ctrl-click (or any click while selecting) picks the task; Shift picks a range.
             if (sel && (selecting || e.metaKey || e.ctrlKey)) {
               e.preventDefault()
@@ -158,7 +220,7 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
               {highlight ? (
                 <Highlight text={snippet(task.description, highlight, 60)} terms={highlight} />
               ) : (
-                task.description
+                plainText(task.description)
               )}
             </span>
           )}
@@ -383,14 +445,15 @@ function TaskEditor({
           <label className={labelClass} htmlFor={`desc-${task.id}`}>
             Açıklama
           </label>
-          <textarea
+          <MarkdownField
             id={`desc-${task.id}`}
             value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            onBlur={commitDescription}
+            onChange={setDescription}
+            onCommit={commitDescription}
             rows={3}
-            placeholder="Detaylar, notlar…"
+            placeholder="Detaylar, notlar, bağlantılar… (Markdown: **kalın**, - liste, - [ ] yapılacak)"
             className={textareaClass}
+            viewClassName="rounded-lg border border-transparent px-3 py-2 hover:border-zinc-200"
           />
         </div>
         <SubtaskList taskId={task.id} />

@@ -12,6 +12,7 @@ import DueSoon from './DueSoon'
 import Progress from './Progress'
 import QuickAdd, { QUICK_ADD_ID } from './QuickAdd'
 import { SelectionProvider } from './Selection'
+import { OpenTaskFromUrl, TaskCursorProvider } from './TaskCursor'
 import TaskSection from './TaskSection'
 import { Button, buttonClass, Columns, EmptyState, Spinner } from './ui'
 
@@ -30,6 +31,8 @@ export default function DayTasks({ date, aside }: { date: string; aside?: ReactN
 
   return (
     <SelectionProvider key={date} ids={[...overdue, ...open, ...closed].map((t) => t.id)}>
+    <TaskCursorProvider key={date}>
+    <OpenTaskFromUrl open={setExpanded} />
     <Columns
       main={
         <>
@@ -84,6 +87,7 @@ export default function DayTasks({ date, aside }: { date: string; aside?: ReactN
         </>
       }
     />
+    </TaskCursorProvider>
     </SelectionProvider>
   )
 }
