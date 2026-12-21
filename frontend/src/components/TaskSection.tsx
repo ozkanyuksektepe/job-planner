@@ -18,6 +18,7 @@ import {
 } from '@dnd-kit/sortable'
 import { restrictToVerticalAxis } from '@dnd-kit/modifiers'
 import TaskItem, { type TaskContext } from './TaskItem'
+import { SelectToggle } from './Selection'
 import SortableTaskItem from './SortableTaskItem'
 import { cn } from './ui'
 
@@ -32,6 +33,8 @@ type Props = {
   defaultOpen?: boolean
   action?: ReactNode
   highlight?: string[]
+  /** Shows the "Seç" button (selection mode) in the heading. */
+  selectToggle?: boolean
   /** Enables drag-and-drop ordering; receives the ids in their new order. */
   onReorder?: (ids: number[]) => void
 }
@@ -50,6 +53,7 @@ export default function TaskSection({
   action,
   onReorder,
   highlight,
+  selectToggle,
 }: Props) {
   const [open, setOpen] = useState(defaultOpen)
   const sensors = useSensors(
@@ -80,7 +84,12 @@ export default function TaskSection({
               {title} {count}
             </h2>
           )}
-          {action && <div className="ml-auto">{action}</div>}
+          {(action || selectToggle) && (
+            <div className="ml-auto flex items-center gap-2">
+              {selectToggle && <SelectToggle />}
+              {action}
+            </div>
+          )}
         </div>
       )}
       {isOpen &&

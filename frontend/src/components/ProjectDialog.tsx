@@ -43,6 +43,7 @@ function ProjectForm({ onClose, project, onCreated }: Props) {
   const [name, setName] = useState(project?.name ?? '')
   const [description, setDescription] = useState(project?.description ?? '')
   const [color, setColor] = useState(project?.color ?? PROJECT_COLORS[0])
+  const [dueDate, setDueDate] = useState(project?.due_date ?? '')
   const create = useCreateProject()
   const update = useUpdateProject()
   const error = create.error ?? update.error
@@ -52,7 +53,7 @@ function ProjectForm({ onClose, project, onCreated }: Props) {
     if (!n) return
     if (project) {
       update.mutate(
-        { id: project.id, patch: { name: n, description, color } },
+        { id: project.id, patch: { name: n, description, color, due_date: dueDate || null } },
         {
           onSuccess: () => {
             onClose()
@@ -62,7 +63,7 @@ function ProjectForm({ onClose, project, onCreated }: Props) {
       )
     } else {
       create.mutate(
-        { name: n, description, color },
+        { name: n, description, color, due_date: dueDate || null },
         {
           onSuccess: (p) => {
             onClose()
@@ -109,6 +110,25 @@ function ProjectForm({ onClose, project, onCreated }: Props) {
           placeholder="Projenin amacı, kapsamı…"
           className={textareaClass}
         />
+      </div>
+      <div>
+        <label htmlFor="project-due" className={labelClass}>
+          Teslim tarihi <span className="font-normal text-zinc-400">(isteğe bağlı)</span>
+        </label>
+        <div className="flex items-center gap-2">
+          <input
+            id="project-due"
+            type="date"
+            value={dueDate}
+            onChange={(e) => setDueDate(e.target.value)}
+            className={cn(fieldClass, 'w-auto')}
+          />
+          {dueDate && (
+            <Button variant="ghost" size="sm" onClick={() => setDueDate('')}>
+              Kaldır
+            </Button>
+          )}
+        </div>
       </div>
       <fieldset>
         <legend className={labelClass}>Renk</legend>

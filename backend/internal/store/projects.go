@@ -21,6 +21,7 @@ type Project struct {
 	Description string       `json:"description"`
 	Color       string       `json:"color"`
 	Archived    bool         `json:"archived"`
+	DueDate     *string      `json:"due_date"` // local YYYY-MM-DD, nil when the project has none
 	CreatedAt   string       `json:"created_at"`
 	UpdatedAt   string       `json:"updated_at"`
 	Stats       ProjectStats `json:"stats"`
@@ -31,12 +32,15 @@ type ProjectPatch struct {
 	Description *string
 	Color       *string
 	Archived    *bool
+	// DueDate uses SetDueDate so that it can be cleared (set to NULL).
+	SetDueDate bool
+	DueDate    *string
 }
 
 var colorRe = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
 const projectSelect = `
-	SELECT p.id, p.name, p.description, p.color, p.archived, p.created_at, p.updated_at,
+	SELECT p.id, p.name, p.description, p.color, p.archived, p.due_date, p.created_at, p.updated_at,
 	       COALESCE(SUM(CASE WHEN t.status != 'cancelled' THEN 1 END), 0),
 	       COALESCE(SUM(CASE WHEN t.status = 'done' THEN 1 END), 0),
 	       COALESCE(SUM(CASE WHEN t.status = 'draft' THEN 1 END), 0),
@@ -46,7 +50,7 @@ const projectSelect = `
 
 func scanProject(row interface{ Scan(...any) error }) (Project, error) {
 	var p Project
-	err := row.Scan(&p.ID, &p.Name, &p.Description, &p.Color, &p.Archived, &p.CreatedAt, &p.UpdatedAt,
+	err := row.Scan(&p.ID, &p.Name, &p.Description, &p.Color, &p.Archived, &p.DueDate, &p.CreatedAt, &p.UpdatedAt,
 		&p.Stats.Total, &p.Stats.Done, &p.Stats.Draft, &p.Stats.Open)
 	return p, err
 }
@@ -80,8 +84,8 @@ func (s *Store) GetProject(ctx context.Context, id int64) (Project, error) {
 	return p, err
 }
 
-func (s *Store) CreateProject(ctx context.Context, name, description, color string) (Project, error) {
-	p := Project{Name: strings.TrimSpace(name), Description: description, Color: color}
+func (s *Store) CreateProject(ctx context.Context, name, description, color string, dueDate *string) (Project, error) {
+	p := Project{Name: strings.TrimSpace(name), Description: description, Color: color, DueDate: dueDate}
 	if p.Color == "" {
 		p.Color = "#6366f1"
 	}
@@ -90,8 +94,8 @@ func (s *Store) CreateProject(ctx context.Context, name, description, color stri
 	}
 	now := nowUTC()
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO projects (name, description, color, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
-		p.Name, p.Description, p.Color, now, now)
+		`INSERT INTO projects (name, description, color, due_date, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		p.Name, p.Description, p.Color, p.DueDate, now, now)
 	if err != nil {
 		return Project{}, err
 	}
@@ -119,12 +123,15 @@ func (s *Store) UpdateProject(ctx context.Context, id int64, patch ProjectPatch)
 	if patch.Archived != nil {
 		p.Archived = *patch.Archived
 	}
+	if patch.SetDueDate {
+		p.DueDate = patch.DueDate
+	}
 	if err := validateProject(&p); err != nil {
 		return Project{}, err
 	}
 	_, err = s.db.ExecContext(ctx,
-		`UPDATE projects SET name = ?, description = ?, color = ?, archived = ?, updated_at = ? WHERE id = ?`,
-		p.Name, p.Description, p.Color, p.Archived, nowUTC(), id)
+		`UPDATE projects SET name = ?, description = ?, color = ?, archived = ?, due_date = ?, updated_at = ? WHERE id = ?`,
+		p.Name, p.Description, p.Color, p.Archived, p.DueDate, nowUTC(), id)
 	if err != nil {
 		return Project{}, err
 	}
@@ -161,6 +168,12 @@ func validateProject(p *Project) error {
 	}
 	if !colorRe.MatchString(p.Color) {
 		return &ValidationError{"color must look like #rrggbb"}
+	}
+	if p.DueDate != nil && *p.DueDate == "" {
+		p.DueDate = nil
+	}
+	if p.DueDate != nil {
+		return validDate(*p.DueDate)
 	}
 	return nil
 }

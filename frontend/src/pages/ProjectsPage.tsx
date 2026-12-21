@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ChevronRight, FolderKanban, Plus } from 'lucide-react'
+import DueBadge from '../components/DueBadge'
 import Layout from '../components/Layout'
 import ProjectDialog from '../components/ProjectDialog'
 import { Button, cn, EmptyState, Page, PageHeader, ProgressBar, Spinner } from '../components/ui'
@@ -107,6 +108,7 @@ function ProjectCard({ project: p }: { project: Project }) {
         </span>
         <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold text-zinc-900">{p.name}</h2>
       </div>
+      {p.due_date && <DueBadge project={p} compact className="mt-3 self-start" />}
       {p.description && <p className="mt-3 line-clamp-2 text-[13px] leading-relaxed text-zinc-500">{p.description}</p>}
 
       <div className="mt-auto pt-5">

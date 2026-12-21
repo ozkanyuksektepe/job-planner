@@ -10,7 +10,7 @@ Ekranlar:
 - `/` — ana ekran, ay takvimi: her günde ilk 3 görev proje renginde etiket olarak (açıklar önce; taslak çerçeveli, biten soluk ve üstü çizili; fazlası `+N görev daha`), not ikonu. Bugünün kutusu renkli zeminli. Etiket sürüklenip başka güne bırakılınca görev o güne taşınır (geri alınabilir). Başlıkta Ay | Hafta seçici: hafta görünümünde 7 sütun, her günün tüm görevleri (başlık, durum, proje) ve `done/total`; URL `?ay=YYYY-MM` / `?hafta=PAZARTESİ`, parametre yoksa son görünüm (`localStorage` `jobplanner.calendarView`). Günün üzerine gelince çıkan `+` (ya da `N` → bugün) günün yanında hızlı ekleme kutusu açar (`AddPopover`, `QuickAdd` kullanır).
 - `/gun/YYYY-MM-DD` — gün sayfası: solda menü (`Layout`), sağda içerik. Geçersiz tarih `/`'e yönlenir.
 - `/onay` — tüm taslak görevler (tarihi geçmiş / bugün / yaklaşan / tarihsiz), tek tek veya "Tümünü onayla".
-- `/projeler` — proje kartları (ilerleme, onay bekleyen, aktif); arşivlenenler ayrı bölümde. `/projeler/:id` — proje detayı: düzenle, arşivle, sil (görevler silinmez, projesiz kalır); görevler "Onay bekleyen / Aktif / Kapananlar".
+- `/projeler` — proje kartları (ilerleme, onay bekleyen, aktif, teslim rozeti); arşivlenenler ayrı bölümde. `/projeler/:id` — proje detayı: düzenle, arşivle, sil (görevler silinmez, projesiz kalır); görevler "Onay bekleyen / Aktif / Kapananlar".
 - `/notlar` — tüm gün notları (yeniden eskiye). Gün sayfasının altında "Günün notu" (otomatik kaydedilir, boş not silinir); notu olan günler takvimde ikonla işaretlenir.
 - `/ara?q=` — görev, proje ve notlarda arama; `⌘K`/`Ctrl+K` her yerden, `/` yazı alanı dışından açar. Türkçe harf ve aksan duyarsız (Go'da `store.Fold`, frontend'de `lib/search.ts` aynı katlamayı yapar); tüm kelimeler eşleşmeli.
 - `/yedek` — yedekler: son yedek, otomatik yedek bilgisi, klasör, yedek listesi (indir), "Şimdi yedekle", JSON dışa aktarma ve geri yükleme talimatı.
@@ -21,6 +21,8 @@ Ekranlar:
 - Alt adımlar: düzenleyicide kontrol listesi (`SubtaskList`; ekle Enter, metne tıkla düzenle, işaretle, sil). `subtasks` tablosu (görev silinince silinir); görev JSON'u `subtasks_done/subtasks_total` taşır, satırda ve hafta görünümünde `2/4`. Tekrarlayan görevin örneklerine alt adımlar kopyalanmaz.
 - Günü kapat (`DayClose`): bugünün sayfasında 17:00'den sonra, geçmiş günde her zaman, açık görev varsa öneri bandı; bant kapatılırsa (`localStorage` `jobplanner.dayClosed.GÜN`) yerine küçük "Günü kapat" düğmesi. Pencerede özet + açık görevler seçilir, bugününkiler yarına, geçmiş günün görevleri bugüne taşınır (geri alınabilir).
 - Kutlama (`Celebration`): günün son açık görevi o sayfada tamamlanınca birkaç saniye "Günü tamamladın" bandı ve konfeti (hareketi azalt tercihinde konfeti yok); ilerleme %100'de "Hepsi tamamlandı ✓".
+- Teslim tarihi: projede isteğe bağlı `due_date` (proje penceresinde). `DueBadge` kartta ve proje sayfasında "Teslim 24 Ara · 3 gün kaldı" (`lib/projects.ts` `dueInfo`: 7 gün kala amber, bugün/geçince kırmızı, görevlerin hepsi bitince yeşil). Takvimde teslim günü proje renginde bayrak (`DueFlags`); bugünün sayfasında `DueSoon` şeridi: 7 gün içinde teslimi olan ya da gecikmiş, açık işi kalan aktif projeler.
+- Toplu işlem (`Selection.tsx`): gün, proje ve onay sayfalarında `SelectionProvider` (sayfadaki görev id'leri sırayla). Liste başlığındaki "Seç" ya da satırda ⌘/Ctrl+tık seçim kipini açar (Shift+tık aralık seçer); satırlarda kare kutu, altta `BulkBar`: Tümü, Tamamla, Onayla (taslak varsa), Taşı (bugün/yarın/tarih), Proje, Öncelik, Sil. Hepsi tek geri alınabilir bildirimle; işlemden sonra ya da Esc ile seçim kapanır. Çubuk açıkken bildirimler (`.toaster`) yukarı kayar.
 - Öncelik: açık görev satırında Orta (amber) ve Yüksek (kırmızı) için sol çizgi (`PRIORITY_BAR`).
 - Geri al: tamamla, iptal, onayla (tek ve "Tümünü onayla"), taşı, sil ve proje arşivle işlemleri alttaki bildirimden 5 sn içinde geri alınabilir (`lib/toast.ts`, `Toaster`). Silme ertelenir: görev hemen gizlenir, sunucudan bildirim kapanınca (ya da sayfa kapanırken) silinir.
 - Bildirimler: proje oluştur/güncelle/sil ve aramadan görev ekleme kısa bildirim gösterir. Başarısız her değişiklik `main.tsx`'teki `MutationCache.onError` ile "Kaydedilemedi: …" bildirimi verir; hatayı kendisi gösteren mutation'lar `meta: { showsOwnError: true }` taşır (hızlı ekleme, not, proje formu, yedek, tekrar).
@@ -94,7 +96,7 @@ API:
 - `GET /api/export` → tüm proje, görev, alt adım, not ve tekrar kuralları JSON olarak (indirme)
 - `GET /api/search?q=` → `{tasks, projects, notes}` (görevlerde başlık eşleşmeleri önce, en fazla 100)
 - `GET /api/stats?today=YYYY-MM-DD&days=30` → `{by_status, overdue, due_today, completed_by_day, created_in_range}`; `today` istemcinin local tarihi
-- `GET|POST /api/projects`, `GET|PATCH|DELETE /api/projects/{id}` — liste `stats {total, done, draft, open}` ile döner (iptaller sayılmaz); PATCH: `name, description, color, archived`
+- `GET|POST /api/projects`, `GET|PATCH|DELETE /api/projects/{id}` — liste `stats {total, done, draft, open}` ile döner (iptaller sayılmaz); PATCH: `name, description, color, archived, due_date` (`null` temizler)
 
 ## Tasarım dili
 

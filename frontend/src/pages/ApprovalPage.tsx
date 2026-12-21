@@ -3,6 +3,7 @@ import { CheckCheck } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import Layout from '../components/Layout'
 import QuickAdd from '../components/QuickAdd'
+import { SelectionProvider } from '../components/Selection'
 import TaskSection from '../components/TaskSection'
 import { Button, buttonClass, EmptyState, Page, PageHeader, Spinner } from '../components/ui'
 import { useDraftTasks, useUpdateWithUndo } from '../lib/hooks'
@@ -60,16 +61,19 @@ export default function ApprovalPage() {
               Yeni eklenen görevler taslak olarak burada toplanır; şu an bekleyen yok.
             </EmptyState>
           ) : (
-            groups.map((g) => (
-              <TaskSection
-                key={g.title}
-                title={g.title}
-                tasks={g.tasks}
-                context="approval"
-                expanded={expanded}
-                onToggle={toggle}
-              />
-            ))
+            <SelectionProvider ids={groups.flatMap((g) => g.tasks.map((t) => t.id))}>
+              {groups.map((g) => (
+                <TaskSection
+                  key={g.title}
+                  title={g.title}
+                  tasks={g.tasks}
+                  context="approval"
+                  expanded={expanded}
+                  onToggle={toggle}
+                  selectToggle={g === groups.find((x) => x.tasks.length > 0)}
+                />
+              ))}
+            </SelectionProvider>
           )}
         </div>
       </Page>

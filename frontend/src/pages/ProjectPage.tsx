@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Archive, ArchiveRestore, ChevronRight, FolderSearch, ListTodo, Pencil, Plus, Trash2 } from 'lucide-react'
+import DueBadge from '../components/DueBadge'
 import Layout from '../components/Layout'
 import { ConfirmModal } from '../components/Modal'
 import Progress from '../components/Progress'
 import ProjectDialog from '../components/ProjectDialog'
 import QuickAdd, { QUICK_ADD_ID } from '../components/QuickAdd'
+import { SelectionProvider } from '../components/Selection'
 import TaskSection from '../components/TaskSection'
 import { Button, buttonClass, EmptyState, IconButton, Page, PageHeader, Spinner } from '../components/ui'
 import { useDeleteProject, useProject, useTasks, useUpdateProject } from '../lib/hooks'
@@ -95,7 +97,12 @@ export default function ProjectPage() {
             </span>
           }
           description={
-            project.description ? <span className="whitespace-pre-line">{project.description}</span> : undefined
+            project.description || project.due_date ? (
+              <span className="flex flex-col items-start gap-2.5">
+                {project.description && <span className="whitespace-pre-line">{project.description}</span>}
+                <DueBadge project={project} />
+              </span>
+            ) : undefined
           }
           actions={
             <>
@@ -137,9 +144,23 @@ export default function ProjectPage() {
               Projenin işlerini yazın. Tarih verirseniz o günün planına düşer; vermezseniz tarihsiz kalır.
             </EmptyState>
           ) : (
-            <>
-              <TaskSection title="Onay bekleyen" tasks={drafts} context="project" expanded={expanded} onToggle={toggle} />
-              <TaskSection title="Aktif" tasks={active} context="project" expanded={expanded} onToggle={toggle} />
+            <SelectionProvider ids={[...drafts, ...active, ...closed].map((t) => t.id)}>
+              <TaskSection
+                title="Onay bekleyen"
+                tasks={drafts}
+                context="project"
+                expanded={expanded}
+                onToggle={toggle}
+                selectToggle
+              />
+              <TaskSection
+                title="Aktif"
+                tasks={active}
+                context="project"
+                expanded={expanded}
+                onToggle={toggle}
+                selectToggle={drafts.length === 0}
+              />
               <TaskSection
                 title="Kapananlar"
                 tasks={closed}
@@ -147,8 +168,9 @@ export default function ProjectPage() {
                 expanded={expanded}
                 onToggle={toggle}
                 collapsible
+                selectToggle={drafts.length === 0 && active.length === 0}
               />
-            </>
+            </SelectionProvider>
           )}
         </div>
       </Page>

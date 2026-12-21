@@ -79,13 +79,13 @@ function useHiddenIds() {
   )
 }
 
-export function useTasks(f: TaskFilter) {
+export function useTasks(f: TaskFilter, enabled = true) {
   const hidden = useHiddenIds()
   const select = useCallback(
     (list: Task[]) => (hidden.size ? list.filter((t) => !hidden.has(t.id)) : list),
     [hidden],
   )
-  return useQuery({ queryKey: qk.tasks(f), queryFn: () => api.tasks(f), select })
+  return useQuery({ queryKey: qk.tasks(f), queryFn: () => api.tasks(f), select, enabled })
 }
 
 export const useDayTasks = (date: string) => useTasks({ date })
@@ -302,19 +302,31 @@ export function useDeleteTask() {
  */
 export function useDeleteTaskWithUndo() {
   const invalidate = useInvalidateAll()
-  return (task: Task) => {
-    setHidden(task.id, true)
+  return (arg: Task | Task[]) => {
+    const tasks = Array.isArray(arg) ? arg : [arg]
+    if (tasks.length === 0) return
+    const hide = (v: boolean) => tasks.forEach((t) => setHidden(t.id, v))
+    hide(true)
     toast({
-      message: `“${short(task.title)}” silindi`,
-      undo: () => setHidden(task.id, false),
+      message: tasks.length === 1 ? `“${short(tasks[0].title)}” silindi` : `${tasks.length} görev silindi`,
+      undo: () => hide(false),
       onExpire: () => {
-        fetch(`/api/tasks/${task.id}`, { method: 'DELETE', keepalive: true })
-          .then((res) => {
-            if (!res.ok && res.status !== 404) throw new Error(res.statusText)
+        void Promise.all(
+          tasks.map((t) =>
+            fetch(`/api/tasks/${t.id}`, { method: 'DELETE', keepalive: true })
+              .then((res) => {
+                if (!res.ok && res.status !== 404) throw new Error(res.statusText)
+                return true
+              })
+              .catch(() => false),
+          ),
+        )
+          .then((ok) => {
+            const failed = ok.filter((x) => !x).length
+            if (failed) toast({ message: failed === 1 && tasks.length === 1 ? `“${short(tasks[0].title)}” silinemedi` : `${failed} görev silinemedi` })
           })
-          .catch(() => toast({ message: `“${short(task.title)}” silinemedi` }))
           .finally(() => {
-            void invalidate().then(() => setHidden(task.id, false))
+            void invalidate().then(() => hide(false))
           })
       },
     })

@@ -5,6 +5,7 @@ import type { Repeat, Task, TaskPatch, TaskStatus } from '../lib/api'
 import { snippet } from '../lib/search'
 import Highlight from './Highlight'
 import StatusMenu from './StatusMenu'
+import { SelectBox, useSelection } from './Selection'
 import SubtaskList from './SubtaskList'
 import { useDeleteTaskWithUndo, useProjects, useSetRepeat, useUpdateTask, useUpdateWithUndo } from '../lib/hooks'
 import { addDays, formatShortDate, parseKey, toKey, todayKey } from '../lib/dates'
@@ -59,6 +60,10 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
   const project = task.project_id != null ? projects?.find((p) => p.id === task.project_id) : undefined
 
   const [menuOpen, setMenuOpen] = useState(false)
+  // Selection mode: a checkbox in place of the circle, and a click on the row picks it.
+  const sel = useSelection()
+  const selecting = !!sel?.active
+  const selected = !!sel?.has(task.id)
   const closed = isClosed(task.status)
   const next = NEXT_STEP[task.status]
   const overdue = !closed && task.plan_date != null && task.plan_date < todayKey()
@@ -73,7 +78,7 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
         // rows round their own corners so the card needs no overflow clipping (dragged rows can lift out)
         'group/task relative transition-colors first:rounded-t-xl last:rounded-b-xl',
         menuOpen && 'z-20',
-        expanded ? 'bg-zinc-50/70' : 'bg-white hover:bg-zinc-50/80',
+        selected ? 'bg-accent-50' : expanded && !selecting ? 'bg-zinc-50/70' : 'bg-white hover:bg-zinc-50/80',
         sortable?.dragging && 'z-10 rounded-xl shadow-pop ring-1 ring-zinc-200',
       )}
     >
@@ -84,8 +89,11 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
         />
       )}
       <div className={cn('flex items-start gap-3 py-3 pr-3', sortable ? 'pl-7' : 'pl-4')}>
-        {sortable?.handle}
+        {!selecting && sortable?.handle}
 
+        {selecting ? (
+          <SelectBox checked={selected} onToggle={(range) => sel!.toggle(task.id, range)} />
+        ) : (
         <button
           onClick={() => setStatus(task.status === 'done' ? 'approved' : 'done')}
           className={cn(
@@ -105,8 +113,19 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
             <Check className="size-2.5" strokeWidth={3.5} />
           )}
         </button>
+        )}
 
-        <button onClick={onToggle} className="min-w-0 flex-1 text-left" aria-expanded={expanded}>
+        <button
+          onClick={(e) => {
+            // ⌘/Ctrl-click (or any click while selecting) picks the task; Shift picks a range.
+            if (sel && (selecting || e.metaKey || e.ctrlKey)) {
+              e.preventDefault()
+              sel.toggle(task.id, e.shiftKey)
+            } else onToggle()
+          }}
+          className="min-w-0 flex-1 text-left"
+          aria-expanded={selecting ? undefined : expanded}
+        >
           <span
             className={cn(
               'block text-sm leading-5 break-words',
@@ -185,7 +204,7 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
           )}
         </button>
 
-        <div className="flex shrink-0 items-center gap-1">
+        <div className={cn('flex shrink-0 items-center gap-1', selecting && 'invisible')}>
           {next && (
             <Button
               size="sm"
@@ -209,7 +228,7 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
         </div>
       </div>
 
-      {expanded && <TaskEditor key={task.id} task={task} save={save} saveUndo={saveUndo} onClose={onToggle} />}
+      {expanded && !selecting && <TaskEditor key={task.id} task={task} save={save} saveUndo={saveUndo} onClose={onToggle} />}
     </li>
   )
 }

@@ -262,17 +262,18 @@ func (a *API) getProject(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, p)
 }
 
-// POST /api/projects {name, description?, color?}
+// POST /api/projects {name, description?, color?, due_date?}
 func (a *API) createProject(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Name        string `json:"name"`
-		Description string `json:"description"`
-		Color       string `json:"color"`
+		Name        string  `json:"name"`
+		Description string  `json:"description"`
+		Color       string  `json:"color"`
+		DueDate     *string `json:"due_date"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
-	p, err := a.store.CreateProject(r.Context(), in.Name, in.Description, in.Color)
+	p, err := a.store.CreateProject(r.Context(), in.Name, in.Description, in.Color, in.DueDate)
 	if err != nil {
 		handleErr(w, err)
 		return
@@ -280,7 +281,7 @@ func (a *API) createProject(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, p)
 }
 
-// PATCH /api/projects/{id} with any of: name, description, color, archived.
+// PATCH /api/projects/{id} with any of: name, description, color, archived, due_date (null clears).
 func (a *API) updateProject(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -302,6 +303,9 @@ func (a *API) updateProject(w http.ResponseWriter, r *http.Request) {
 			err = json.Unmarshal(val, &p.Color)
 		case "archived":
 			err = json.Unmarshal(val, &p.Archived)
+		case "due_date":
+			p.SetDueDate = true
+			err = json.Unmarshal(val, &p.DueDate)
 		default:
 			writeError(w, http.StatusBadRequest, "unknown field: "+key)
 			return

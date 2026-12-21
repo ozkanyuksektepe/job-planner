@@ -27,7 +27,7 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core'
 import { useCalendar, useDraftTasks, useProjects, useTasks, useUpdateWithUndo } from '../lib/hooks'
-import type { Task } from '../lib/api'
+import type { Project, Task } from '../lib/api'
 import {
   WEEKDAY_SHORT,
   addDays,
@@ -106,6 +106,15 @@ export default function CalendarPage() {
   const colorOf = useMemo(() => {
     const m = new Map(projects?.map((p) => [p.id, p.color]))
     return (t: Task) => (t.project_id != null ? m.get(t.project_id) : undefined) ?? NO_PROJECT_COLOR
+  }, [projects])
+  // Active projects due on each day: a small flag in the project's color.
+  const dueByDate = useMemo(() => {
+    const m = new Map<string, Project[]>()
+    for (const p of projects ?? []) {
+      if (p.archived || !p.due_date) continue
+      m.set(p.due_date, [...(m.get(p.due_date) ?? []), p])
+    }
+    return m
   }, [projects])
   const projectName = useMemo(() => {
     const m = new Map(projects?.map((p) => [p.id, p.name]))
@@ -315,6 +324,7 @@ export default function CalendarPage() {
                       dayKey={key}
                       isToday={key === today}
                       hasNote={!!byDate.get(key)?.has_note}
+                      due={dueByDate.get(key)}
                       tasks={tasksByDate.get(key) ?? []}
                       colorOf={colorOf}
                       projectName={projectName}
@@ -337,6 +347,7 @@ export default function CalendarPage() {
                     inMonth={d.getMonth() === month.getMonth()}
                     isToday={key === today}
                     hasNote={!!byDate.get(key)?.has_note}
+                    due={dueByDate.get(key)}
                     tasks={tasksByDate.get(key) ?? []}
                     colorOf={colorOf}
                     lastCol={i % 7 === 6}
@@ -522,6 +533,7 @@ function DayCell({
   inMonth,
   isToday,
   hasNote,
+  due,
   tasks,
   colorOf,
   lastCol,
@@ -534,6 +546,7 @@ function DayCell({
   inMonth: boolean
   isToday: boolean
   hasNote: boolean
+  due?: Project[]
   tasks: Task[]
   colorOf: (t: Task) => string
   lastCol: boolean
@@ -583,6 +596,7 @@ function DayCell({
         >
           {date.getDate()}
         </span>
+        <DueFlags due={due} className="mr-auto ml-1" />
         {hasNote && (
           <NotebookPen
             className="mr-1 size-3.5 text-zinc-400 transition-opacity group-hover/day:opacity-0"
@@ -599,6 +613,19 @@ function DayCell({
       )}
     </Link>
     </div>
+  )
+}
+
+/** Flags for the projects due on a day, in their colors. */
+function DueFlags({ due, className }: { due?: Project[]; className?: string }) {
+  if (!due?.length) return null
+  const names = due.map((p) => p.name).join(', ')
+  return (
+    <span className={cn('flex items-center', className)} title={`Teslim: ${names}`} aria-label={`Teslim: ${names}`}>
+      {due.map((p) => (
+        <Flag key={p.id} className="-mr-0.5 size-3.5" style={{ color: p.color }} fill={p.color} />
+      ))}
+    </span>
   )
 }
 
@@ -650,6 +677,7 @@ function WeekColumn({
   dayKey,
   isToday,
   hasNote,
+  due,
   tasks,
   colorOf,
   projectName,
@@ -661,6 +689,7 @@ function WeekColumn({
   dayKey: string
   isToday: boolean
   hasNote: boolean
+  due?: Project[]
   tasks: Task[]
   colorOf: (t: Task) => string
   projectName: (t: Task) => string | undefined
@@ -697,6 +726,7 @@ function WeekColumn({
         >
           {date.getDate()}
         </span>
+        <DueFlags due={due} />
         {hasNote && <NotebookPen className="size-3.5 text-zinc-400" aria-label="Not var" />}
         {tasks.length > 0 && (
           <span

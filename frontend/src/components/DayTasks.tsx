@@ -2,12 +2,15 @@ import { useState } from 'react'
 import { AlertCircle, CalendarArrowDown, CalendarCheck2, CalendarClock, History, Plus } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useDayTasks, useReorderTasks, useTasks, useUpdateWithUndo } from '../lib/hooks'
+import type { Task } from '../lib/api'
 import { todayKey } from '../lib/dates'
 import { isClosed } from '../lib/tasks'
 import Celebration from './Celebration'
 import DayClose from './DayClose'
+import DueSoon from './DueSoon'
 import Progress from './Progress'
 import QuickAdd, { QUICK_ADD_ID } from './QuickAdd'
+import { SelectionProvider } from './Selection'
 import TaskSection from './TaskSection'
 import { Button, buttonClass, EmptyState, Spinner } from './ui'
 
@@ -19,12 +22,17 @@ export default function DayTasks({ date }: { date: string }) {
 
   const open = tasks?.filter((t) => !isClosed(t.status)) ?? []
   const closed = tasks?.filter((t) => isClosed(t.status)) ?? []
+  const isToday = date === todayKey()
+  const { data: overdueData } = useTasks({ overdue: date }, isToday)
+  const overdue = isToday ? (overdueData ?? []) : []
 
   return (
+    <SelectionProvider key={date} ids={[...overdue, ...open, ...closed].map((t) => t.id)}>
     <div className="space-y-6">
       {tasks && <Progress tasks={tasks} />}
       <Celebration date={date} tasks={tasks} />
       {tasks && <DayClose key={date} date={date} tasks={tasks} />}
+      {date === todayKey() && <DueSoon today={date} />}
       <QuickAdd date={date} />
 
       {error && (
@@ -34,7 +42,7 @@ export default function DayTasks({ date }: { date: string }) {
         </div>
       )}
 
-      {date === todayKey() && <OverdueTasks today={date} expanded={expanded} onToggle={toggle} />}
+      {overdue.length > 0 && <OverdueTasks today={date} overdue={overdue} expanded={expanded} onToggle={toggle} />}
 
       {isPending ? (
         <Spinner />
@@ -43,11 +51,13 @@ export default function DayTasks({ date }: { date: string }) {
       ) : (
         <>
           <TaskSection
+            title="Yapılacaklar"
             tasks={open}
             context="day"
             expanded={expanded}
             onToggle={toggle}
             onReorder={(ids) => reorder.mutate(ids)}
+            selectToggle
           />
           <TaskSection
             title="Kapananlar"
@@ -60,22 +70,23 @@ export default function DayTasks({ date }: { date: string }) {
         </>
       )}
     </div>
+    </SelectionProvider>
   )
 }
 
 /** Open tasks from earlier days, shown on today's page with a way to bring them all to today. */
 function OverdueTasks({
   today,
+  overdue,
   expanded,
   onToggle,
 }: {
   today: string
+  overdue: Task[]
   expanded: number | null
   onToggle: (id: number) => void
 }) {
-  const { data: overdue } = useTasks({ overdue: today })
   const updateWithUndo = useUpdateWithUndo()
-  if (!overdue?.length) return null
 
   return (
     <TaskSection

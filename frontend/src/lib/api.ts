@@ -78,13 +78,14 @@ export type Project = {
   description: string
   color: string
   archived: boolean
+  due_date: string | null
   created_at: string
   updated_at: string
   stats: { total: number; done: number; draft: number; open: number }
 }
 
-export type NewProject = { name: string; description?: string; color?: string }
-export type ProjectPatch = Partial<Pick<Project, 'name' | 'description' | 'color' | 'archived'>>
+export type NewProject = { name: string; description?: string; color?: string; due_date?: string | null }
+export type ProjectPatch = Partial<Pick<Project, 'name' | 'description' | 'color' | 'archived' | 'due_date'>>
 
 export type SearchResult = { tasks: Task[]; projects: Project[]; notes: DayNote[] }
 
