@@ -219,12 +219,12 @@ function BulkBar() {
     'absolute bottom-full left-1/2 z-50 mb-2 w-52 -translate-x-1/2 rounded-lg border border-zinc-200/80 bg-white p-1 shadow-pop'
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-5 z-40 flex justify-center pr-4 pl-[16rem]">
+    <div className="pointer-events-none fixed inset-x-0 bottom-5 z-40 flex justify-center pr-4 pl-[calc(var(--sidebar-w,0px)+1rem)]">
       <div
         ref={root}
         role="toolbar"
         aria-label="Seçili görevler"
-        className="pointer-events-auto flex items-center gap-1 rounded-xl border border-zinc-200/80 bg-white p-1.5 shadow-pop"
+        className="pointer-events-auto flex max-w-full items-center gap-1 rounded-xl border border-zinc-200/80 bg-white p-1.5 shadow-pop"
         onKeyDown={(e) => {
           if (e.key === 'Escape' && menu) {
             e.preventDefault()
@@ -237,7 +237,7 @@ function BulkBar() {
         </span>
         {n < sel.all.length && (
           <Button size="sm" variant="ghost" icon={ListChecks} onClick={sel.selectAll}>
-            Tümü
+            <span className="sr-only sm:not-sr-only">Tümü</span>
           </Button>
         )}
         <span className="mx-1 h-5 w-px bg-zinc-200" />
@@ -249,7 +249,7 @@ function BulkBar() {
           disabled={open.length === 0}
           onClick={() => apply(open, { status: 'done' }, `${open.length} görev tamamlandı`)}
         >
-          Tamamla
+          <span className="sr-only sm:not-sr-only">Tamamla</span>
         </Button>
         {drafts.length > 0 && (
           <Button
@@ -258,7 +258,7 @@ function BulkBar() {
             icon={CheckCheck}
             onClick={() => apply(drafts, { status: 'approved' }, `${drafts.length} görev onaylandı`)}
           >
-            Onayla
+            <span className="sr-only sm:not-sr-only">Onayla</span>
           </Button>
         )}
 
@@ -272,7 +272,7 @@ function BulkBar() {
             aria-expanded={menu === 'move'}
             onClick={() => setMenu(menu === 'move' ? null : 'move')}
           >
-            Taşı
+            <span className="sr-only sm:not-sr-only">Taşı</span>
           </Button>
           {menu === 'move' && (
             <div role="menu" aria-label="Taşı" className={menuBox}>
@@ -304,7 +304,7 @@ function BulkBar() {
             aria-expanded={menu === 'project'}
             onClick={() => setMenu(menu === 'project' ? null : 'project')}
           >
-            Proje
+            <span className="sr-only sm:not-sr-only">Proje</span>
           </Button>
           {menu === 'project' && (
             <div role="menu" aria-label="Proje" className={cn(menuBox, 'max-h-72 overflow-y-auto')}>
@@ -353,7 +353,7 @@ function BulkBar() {
             aria-expanded={menu === 'priority'}
             onClick={() => setMenu(menu === 'priority' ? null : 'priority')}
           >
-            Öncelik
+            <span className="sr-only sm:not-sr-only">Öncelik</span>
           </Button>
           {menu === 'priority' && (
             <div role="menu" aria-label="Öncelik" className={cn(menuBox, 'w-40')}>
@@ -389,7 +389,7 @@ function BulkBar() {
             sel.exit()
           }}
         >
-          Sil
+          <span className="sr-only sm:not-sr-only">Sil</span>
         </Button>
 
         <span className="mx-1 h-5 w-px bg-zinc-200" />

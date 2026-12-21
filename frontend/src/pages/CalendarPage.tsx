@@ -216,7 +216,7 @@ export default function CalendarPage() {
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4 sm:px-8">
           <Link to="/" className="flex items-center gap-2.5">
             <Logo />
-            <span className="text-[15px] font-semibold tracking-tight text-zinc-900">jobPlanner</span>
+            <span className="hidden text-[15px] font-semibold tracking-tight text-zinc-900 sm:inline">jobPlanner</span>
           </Link>
 
           <nav className="ml-auto flex items-center gap-0.5">
@@ -252,8 +252,8 @@ export default function CalendarPage() {
 
       <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex min-h-full w-full max-w-6xl flex-col px-4 pt-8 pb-5 sm:px-8">
-        <div className="mb-6 flex items-end gap-4">
-          <h1 className="mr-auto text-3xl font-semibold tracking-tight text-zinc-900 capitalize">
+        <div className="mb-6 flex flex-wrap items-end gap-x-4 gap-y-3">
+          <h1 className="mr-auto text-2xl font-semibold sm:text-3xl tracking-tight text-zinc-900 capitalize">
             {view === 'month' ? monthNameFmt.format(month) : weekTitle(week)}{' '}
             <span className="font-normal text-zinc-400">
               {(view === 'month' ? month : addDays(week, 6)).getFullYear()}
@@ -291,12 +291,13 @@ export default function CalendarPage() {
         </div>
 
         <div className="flex flex-1 flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white">
-          <div className="grid grid-cols-7 border-b border-zinc-200 bg-zinc-50">
+          {/* the week view stacks its days on narrow screens, so it needs no weekday row there */}
+          <div className={cn('grid-cols-7 border-b border-zinc-200 bg-zinc-50', view === 'week' ? 'hidden md:grid' : 'grid')}>
             {WEEKDAY_SHORT.map((w, i) => (
               <div
                 key={w}
                 className={cn(
-                  'px-3 py-2 text-xs font-medium',
+                  'px-1 py-2 text-center text-xs font-medium sm:px-3 sm:text-left',
                   i < 6 && 'border-r border-zinc-200',
                   i >= 5 ? 'text-zinc-400' : 'text-zinc-500',
                 )}
@@ -314,7 +315,7 @@ export default function CalendarPage() {
             onDragCancel={endDrag}
           >
             {view === 'week' ? (
-              <div className="grid min-h-[26rem] flex-1 grid-cols-7">
+              <div className="grid flex-1 grid-cols-1 md:min-h-[26rem] md:grid-cols-7">
                 {days.map((d, i) => {
                   const key = toKey(d)
                   return (
@@ -336,7 +337,7 @@ export default function CalendarPage() {
                 })}
               </div>
             ) : (
-            <div className="grid flex-1 grid-cols-7 grid-rows-[repeat(6,minmax(7rem,1fr))]">
+            <div className="grid flex-1 grid-cols-7 grid-rows-[repeat(6,minmax(4.25rem,1fr))] sm:grid-rows-[repeat(6,minmax(7rem,1fr))]">
               {days.map((d, i) => {
                 const key = toKey(d)
                 return (
@@ -373,9 +374,9 @@ export default function CalendarPage() {
           </DndContext>
         </div>
 
-        <div className="mt-4 flex items-center gap-4">
+        <div className="mt-4 flex items-center justify-center gap-4 md:justify-start">
           <ThemeToggle className="w-40 shrink-0" />
-          <p className="flex flex-1 flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-zinc-400">
+          <p className="hidden flex-1 flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-zinc-400 md:flex">
             <span>Bir güne tıklayarak o günün planını açın</span>
             <span>Görevleri sürükleyip başka güne taşıyın</span>
             <span>
@@ -569,7 +570,7 @@ function DayCell({
       aria-label={dayKey}
       aria-current={isToday ? 'date' : undefined}
       className={cn(
-        'flex min-w-0 flex-1 flex-col gap-1 border-zinc-200 p-1.5 outline-none transition-colors',
+        'flex min-w-0 flex-1 flex-col gap-1 border-zinc-200 p-1 outline-none transition-colors sm:p-1.5',
         !lastCol && 'border-r',
         !lastRow && 'border-b',
         isToday
@@ -596,7 +597,7 @@ function DayCell({
         >
           {date.getDate()}
         </span>
-        <DueFlags due={due} className="mr-auto ml-1" />
+        <DueFlags due={due} className="mr-auto ml-0.5 sm:ml-1" />
         {hasNote && (
           <NotebookPen
             className="mr-1 size-3.5 text-zinc-400 transition-opacity group-hover/day:opacity-0"
@@ -609,7 +610,19 @@ function DayCell({
         <DraggableLabel key={t.id} task={t} color={colorOf(t)} faded={!inMonth} hidden={t.id === draggingId} />
       ))}
       {more > 0 && (
-        <span className="px-1.5 text-[11px] font-medium text-zinc-500">+{more} görev daha</span>
+        <span className="hidden px-1.5 text-[11px] font-medium text-zinc-500 sm:inline">+{more} görev daha</span>
+      )}
+      {/* narrow screens: a dot per task in place of the labels */}
+      {ordered.length > 0 && (
+        <span className={cn('flex flex-wrap gap-1 px-1 sm:hidden', !inMonth && 'opacity-60')}>
+          {ordered.slice(0, 8).map((t) => (
+            <span
+              key={t.id}
+              className={cn('size-1.5 rounded-full', t.status === 'done' && 'opacity-40')}
+              style={{ backgroundColor: colorOf(t) }}
+            />
+          ))}
+        </span>
       )}
     </Link>
     </div>
@@ -636,7 +649,10 @@ function DraggableLabel({ task, color, faded, hidden }: { task: Task; color: str
     <div
       ref={setNodeRef}
       {...listeners}
-      className={cn('flex min-w-0 cursor-grab touch-none flex-col active:cursor-grabbing', hidden && 'opacity-30')}
+      className={cn(
+        'hidden min-w-0 cursor-grab touch-none flex-col active:cursor-grabbing sm:flex',
+        hidden && 'opacity-30',
+      )}
     >
       <TaskLabel task={task} color={color} faded={faded} />
     </div>
@@ -711,7 +727,7 @@ function WeekColumn({
       aria-current={isToday ? 'date' : undefined}
       className={cn(
         'flex min-w-0 flex-1 flex-col gap-1.5 border-zinc-200 p-2 outline-none transition-colors',
-        !lastCol && 'border-r',
+        !lastCol && 'border-b md:border-r md:border-b-0',
         isToday ? 'bg-accent-50' : isWeekend(date) ? 'bg-zinc-50/50 hover:bg-zinc-50' : 'hover:bg-zinc-50',
         'focus-visible:relative focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-inset',
         isOver && draggingId != null && 'relative z-10 ring-2 ring-accent-500 ring-inset',
@@ -726,6 +742,7 @@ function WeekColumn({
         >
           {date.getDate()}
         </span>
+        <span className="text-xs font-medium text-zinc-500 capitalize md:hidden">{formatWeekday(date)}</span>
         <DueFlags due={due} />
         {hasNote && <NotebookPen className="size-3.5 text-zinc-400" aria-label="Not var" />}
         {tasks.length > 0 && (

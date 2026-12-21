@@ -8,8 +8,27 @@ const OPTIONS: { value: Theme; label: string; icon: typeof Sun }[] = [
 ]
 
 /** Light | Dark switch; a pill slides under the active side. */
-export default function ThemeToggle({ className }: { className?: string }) {
+export default function ThemeToggle({ className, compact }: { className?: string; compact?: boolean }) {
   const [theme] = useTheme()
+
+  // In the collapsed sidebar: one button showing the current theme, switching to the other.
+  if (compact) {
+    const next = theme === 'dark' ? 'light' : 'dark'
+    const Icon = theme === 'dark' ? Moon : Sun
+    return (
+      <button
+        onClick={() => setTheme(next)}
+        className={cn(
+          'flex h-8 w-full items-center justify-center rounded-lg bg-zinc-100 text-zinc-600 hover:text-zinc-900',
+          className,
+        )}
+        aria-label={next === 'dark' ? 'Koyu temaya geç' : 'Açık temaya geç'}
+        title={next === 'dark' ? 'Dark' : 'Light'}
+      >
+        <Icon className="size-4" />
+      </button>
+    )
+  }
 
   return (
     <div
