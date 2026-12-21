@@ -72,7 +72,7 @@ frontend/ (Vite + React 19 + TS + Tailwind v4 + TanStack Query + react-router)
   src/lib/tasks.ts           durum/öncelik etiketleri, renkler, NEXT_STEP akışı
   src/pages/                 CalendarPage, DayPage, ApprovalPage, ProjectsPage, ProjectPage, NotesPage, SearchPage, StatsPage
   src/components/ui.tsx      ortak UI parçaları: cn, Button/IconButton (buttonClass), fieldClass/labelClass, Page, PageHeader,
-                             Card, EmptyState, Spinner, ProgressBar, Kbd — yeni sayfa/bileşen bunları kullanır
+                             Card, EmptyState, Spinner, ProgressBar, Kbd, Columns (geniş sayfada ana + yan sütun; gün ve proje sayfasında Kapananlar ve günün notu yanda, `Page split`) — yeni sayfa/bileşen bunları kullanır
   src/components/Layout.tsx  sol menü + içerik düzeni; Logo.tsx uygulama logosu
   src/components/TaskItem.tsx    görev satırı + satır içi düzenleyici; context ('day'|'project'|'approval') hangi etiketlerin gösterileceğini belirler
   src/components/TaskSection.tsx başlıklı görev listesi; QuickAdd.tsx (date/projectId verilmezse seçici gösterir); DayTasks, Progress

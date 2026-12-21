@@ -83,9 +83,37 @@ export const labelClass = 'mb-1.5 block text-xs font-medium text-zinc-500'
 
 // ---- layout pieces ----
 
-/** Page column with consistent width and padding. */
-export function Page({ children, wide }: { children: ReactNode; wide?: boolean }) {
-  return <div className={cn('mx-auto px-6 pt-10 pb-16 sm:px-10', wide ? 'max-w-5xl' : 'max-w-3xl')}>{children}</div>
+/** Page column with consistent width and padding. `split` leaves room for `Columns`. */
+export function Page({ children, wide, split }: { children: ReactNode; wide?: boolean; split?: boolean }) {
+  return (
+    <div
+      className={cn(
+        'mx-auto px-6 pt-10 pb-16 sm:px-10',
+        split ? 'max-w-6xl' : wide ? 'max-w-5xl' : 'max-w-3xl',
+      )}
+    >
+      {children}
+    </div>
+  )
+}
+
+/**
+ * Main column with a narrower side column next to it once the page is wide enough (container query,
+ * so a collapsed sidebar counts); below that the side column follows the main one. The side column
+ * stays in view while the main one scrolls. Without `aside` only `main` is drawn.
+ */
+export function Columns({ main, aside }: { main: ReactNode; aside?: ReactNode }) {
+  if (!aside) return <div className="space-y-6">{main}</div>
+  return (
+    <div className="@container">
+      <div className="space-y-6 @5xl:grid @5xl:grid-cols-[minmax(0,6fr)_minmax(0,5fr)] @5xl:items-start @5xl:gap-10 @5xl:space-y-0">
+        <div className="min-w-0 space-y-6">{main}</div>
+        <aside className="min-w-0 space-y-6 @5xl:sticky @5xl:top-6 @5xl:-m-1 @5xl:max-h-[calc(100dvh-3rem)] @5xl:overflow-y-auto @5xl:p-1">
+          {aside}
+        </aside>
+      </div>
+    </div>
+  )
 }
 
 export function PageHeader({

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { AlertCircle, CalendarArrowDown, CalendarCheck2, CalendarClock, History, Plus } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useDayTasks, useReorderTasks, useTasks, useUpdateWithUndo } from '../lib/hooks'
@@ -12,9 +12,10 @@ import Progress from './Progress'
 import QuickAdd, { QUICK_ADD_ID } from './QuickAdd'
 import { SelectionProvider } from './Selection'
 import TaskSection from './TaskSection'
-import { Button, buttonClass, EmptyState, Spinner } from './ui'
+import { Button, buttonClass, Columns, EmptyState, Spinner } from './ui'
 
-export default function DayTasks({ date }: { date: string }) {
+/** The day's tasks: open ones in the main column, closed ones and `aside` (the day note) beside them. */
+export default function DayTasks({ date, aside }: { date: string; aside?: ReactNode }) {
   const { data: tasks, isPending, error } = useDayTasks(date)
   const reorder = useReorderTasks(date)
   const [expanded, setExpanded] = useState<number | null>(null)
@@ -28,37 +29,43 @@ export default function DayTasks({ date }: { date: string }) {
 
   return (
     <SelectionProvider key={date} ids={[...overdue, ...open, ...closed].map((t) => t.id)}>
-    <div className="space-y-6">
-      {tasks && <Progress tasks={tasks} />}
-      <Celebration date={date} tasks={tasks} />
-      {tasks && <DayClose key={date} date={date} tasks={tasks} />}
-      {date === todayKey() && <DueSoon today={date} />}
-      <QuickAdd date={date} />
-
-      {error && (
-        <div className="flex items-center gap-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
-          <AlertCircle className="size-4" />
-          Görevler yüklenemedi: {error.message}
-        </div>
-      )}
-
-      {overdue.length > 0 && <OverdueTasks today={date} overdue={overdue} expanded={expanded} onToggle={toggle} />}
-
-      {isPending ? (
-        <Spinner />
-      ) : tasks && tasks.length === 0 ? (
-        <EmptyDay date={date} />
-      ) : (
+    <Columns
+      main={
         <>
-          <TaskSection
-            title="Yapılacaklar"
-            tasks={open}
-            context="day"
-            expanded={expanded}
-            onToggle={toggle}
-            onReorder={(ids) => reorder.mutate(ids)}
-            selectToggle
-          />
+          {tasks && <Progress tasks={tasks} />}
+          <Celebration date={date} tasks={tasks} />
+          {tasks && <DayClose key={date} date={date} tasks={tasks} />}
+          {date === todayKey() && <DueSoon today={date} />}
+          <QuickAdd date={date} />
+
+          {error && (
+            <div className="flex items-center gap-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
+              <AlertCircle className="size-4" />
+              Görevler yüklenemedi: {error.message}
+            </div>
+          )}
+
+          {overdue.length > 0 && <OverdueTasks today={date} overdue={overdue} expanded={expanded} onToggle={toggle} />}
+
+          {isPending ? (
+            <Spinner />
+          ) : tasks && tasks.length === 0 ? (
+            <EmptyDay date={date} />
+          ) : (
+            <TaskSection
+              title="Yapılacaklar"
+              tasks={open}
+              context="day"
+              expanded={expanded}
+              onToggle={toggle}
+              onReorder={(ids) => reorder.mutate(ids)}
+              selectToggle
+            />
+          )}
+        </>
+      }
+      aside={
+        <>
           <TaskSection
             title="Kapananlar"
             tasks={closed}
@@ -67,9 +74,10 @@ export default function DayTasks({ date }: { date: string }) {
             onToggle={toggle}
             collapsible
           />
+          {aside}
         </>
-      )}
-    </div>
+      }
+    />
     </SelectionProvider>
   )
 }

@@ -9,7 +9,7 @@ import ProjectDialog from '../components/ProjectDialog'
 import QuickAdd, { QUICK_ADD_ID } from '../components/QuickAdd'
 import { SelectionProvider } from '../components/Selection'
 import TaskSection from '../components/TaskSection'
-import { Button, buttonClass, EmptyState, IconButton, Page, PageHeader, Spinner } from '../components/ui'
+import { Button, buttonClass, Columns, EmptyState, IconButton, Page, PageHeader, Spinner } from '../components/ui'
 import { useDeleteProject, useProject, useTasks, useUpdateProject } from '../lib/hooks'
 import { isClosed } from '../lib/tasks'
 import { toast } from '../lib/toast'
@@ -69,7 +69,7 @@ export default function ProjectPage() {
 
   return (
     <Layout active={project.archived ? 'projects' : project.id}>
-      <Page>
+      <Page split={closed.length > 0}>
         <PageHeader
           eyebrow={
             <span className="flex items-center gap-1">
@@ -125,54 +125,62 @@ export default function ProjectPage() {
           }
         />
 
-        <div className="space-y-8">
-          <div className="space-y-6">
-            <Progress tasks={list} />
-            <QuickAdd projectId={project.id} />
-          </div>
+        <SelectionProvider ids={[...drafts, ...active, ...closed].map((t) => t.id)}>
+          <Columns
+            main={
+              <>
+                <Progress tasks={list} />
+                <QuickAdd projectId={project.id} />
 
-          {tasks && list.length === 0 ? (
-            <EmptyState
-              icon={ListTodo}
-              title="Bu projede henüz görev yok"
-              action={
-                <Button variant="primary" icon={Plus} onClick={() => document.getElementById(QUICK_ADD_ID)?.focus()}>
-                  İlk görevi ekle
-                </Button>
-              }
-            >
-              Projenin işlerini yazın. Tarih verirseniz o günün planına düşer; vermezseniz tarihsiz kalır.
-            </EmptyState>
-          ) : (
-            <SelectionProvider ids={[...drafts, ...active, ...closed].map((t) => t.id)}>
-              <TaskSection
-                title="Onay bekleyen"
-                tasks={drafts}
-                context="project"
-                expanded={expanded}
-                onToggle={toggle}
-                selectToggle
-              />
-              <TaskSection
-                title="Aktif"
-                tasks={active}
-                context="project"
-                expanded={expanded}
-                onToggle={toggle}
-                selectToggle={drafts.length === 0}
-              />
-              <TaskSection
-                title="Kapananlar"
-                tasks={closed}
-                context="project"
-                expanded={expanded}
-                onToggle={toggle}
-                collapsible
-                selectToggle={drafts.length === 0 && active.length === 0}
-              />
-            </SelectionProvider>
-          )}
-        </div>
+                {tasks && list.length === 0 ? (
+                  <EmptyState
+                    icon={ListTodo}
+                    title="Bu projede henüz görev yok"
+                    action={
+                      <Button variant="primary" icon={Plus} onClick={() => document.getElementById(QUICK_ADD_ID)?.focus()}>
+                        İlk görevi ekle
+                      </Button>
+                    }
+                  >
+                    Projenin işlerini yazın. Tarih verirseniz o günün planına düşer; vermezseniz tarihsiz kalır.
+                  </EmptyState>
+                ) : (
+                  <>
+                    <TaskSection
+                      title="Onay bekleyen"
+                      tasks={drafts}
+                      context="project"
+                      expanded={expanded}
+                      onToggle={toggle}
+                      selectToggle
+                    />
+                    <TaskSection
+                      title="Aktif"
+                      tasks={active}
+                      context="project"
+                      expanded={expanded}
+                      onToggle={toggle}
+                      selectToggle={drafts.length === 0}
+                    />
+                  </>
+                )}
+              </>
+            }
+            aside={
+              closed.length > 0 && (
+                <TaskSection
+                  title="Kapananlar"
+                  tasks={closed}
+                  context="project"
+                  expanded={expanded}
+                  onToggle={toggle}
+                  collapsible
+                  selectToggle={drafts.length === 0 && active.length === 0}
+                />
+              )
+            }
+          />
+        </SelectionProvider>
       </Page>
 
       <ProjectDialog open={editing} onClose={() => setEditing(false)} project={project} />

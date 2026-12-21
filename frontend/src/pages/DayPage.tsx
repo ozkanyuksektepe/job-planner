@@ -58,7 +58,7 @@ export default function DayPage() {
 
   return (
     <Layout calendarHref={calendarHref} active="day" dayKey={key}>
-      <Page>
+      <Page split>
         <PageHeader
           eyebrow={
             <span className="flex items-center gap-2">
@@ -113,10 +113,7 @@ export default function DayPage() {
           <WeekStrip day={day} />
         </div>
 
-        <DayTasks key={key} date={key} />
-        <div className="mt-10">
-          <DayNote date={key} />
-        </div>
+        <DayTasks key={key} date={key} aside={<DayNote date={key} />} />
       </Page>
     </Layout>
   )
