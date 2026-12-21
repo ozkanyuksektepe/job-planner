@@ -14,7 +14,8 @@ Ekranlar:
 - `/sonra` — tarihsiz görevler ("Sonra"): hızlı ekleme tarih seçicisizdir (tarih yazılmazsa tarihsiz kalır), açıklar ve katlanır Kapananlar, toplu işlem. Takvim başlığındaki "Sonra (N)" düğmesi (`lg` ve üstü, `localStorage` `jobplanner.calendarLater`) yanda panel açar; oradan görev bir güne sürüklenince planlanır (geri alınabilir). Düzenleyicide "Sonraya bırak" ve toplu işlemde Taşı → "Sonraya (tarihsiz)" tarihi kaldırır.
 - `/notlar` — tüm gün notları (yeniden eskiye). Gün sayfasının altında "Günün notu" (otomatik kaydedilir, boş not silinir); notu olan günler takvimde ikonla işaretlenir.
 - `/ara?q=` — görev, proje ve notlarda arama; `⌘K`/`Ctrl+K` her yerden, `/` yazı alanı dışından açar. Türkçe harf ve aksan duyarsız (Go'da `store.Fold`, frontend'de `lib/search.ts` aynı katlamayı yapar); tüm kelimeler eşleşmeli.
-- `/yedek` — yedekler: son yedek, otomatik yedek bilgisi, klasör, yedek listesi (indir), "Şimdi yedekle", JSON dışa aktarma ve geri yükleme talimatı.
+- `/yedek` — yedekler: son yedek, otomatik yedek bilgisi, klasör, yedek listesi (indir, "Bu yedeğe dön"), "Şimdi yedekle", JSON ve CSV dışa aktarma. Yedeğe dönmek (`backup.Restore`): yedek klasörde geçici kopyaya alınır ve `db.Open` ile güncel şemaya yükseltilir (bilinmeyen migration = daha yeni sürüm → 409), sonra mevcut halin yedeği alınır, ardından tek işlemde tüm tablolar (schema_migrations hariç, ortak sütunlar) ve `sqlite_sequence` değiştirilir. Bildirimdeki "Geri al" o güvenlik yedeğine döner (15 sn); arayüz tüm sorguları yeniler. CSV: `;` ayraçlı, BOM'lu UTF-8, Türkçe başlık/durum.
+- `/haftalik?hafta=PAZARTESİ` — haftalık değerlendirme (`ReviewPage`); parametresiz pazartesi geçen haftayı, diğer günler bu haftayı açar, ileri haftalara gidilmez. Kutular: tamamlanan (+ eklenen), plana uyum (haftaya planlanan / biteni), biten süre / planlanan süre, açık kalan. "Açık kalanlar" (haftanın son gününe kadar planlı açık görevler; seçim + "Hepsini pazartesiye taşı" → incelenen haftadan sonraki, ama geçmişte kalmayan pazartesi), "Sık ertelenenler" (≥2), tamamlananlar gün gün; yanda planlanan haftanın günleri (görev sayısı, süre, kapasite aşımı kırmızı) ve projelerde bu hafta tamamlananlar + ilerleme.
 - `/istatistik` — sayı kutuları (bu hafta tamamlanan, açık, onay bekleyen, tarihi geçmiş), son 30 günde tamamlananlar grafiği, durum dağılımı, proje ilerlemeleri.
 - Gün sayfasının üstünde hafta şeridi (`WeekStrip`, Pzt–Paz, gün başına `done/total`). Bugünün sayfasında "Gecikenler": önceki günlerden açık kalan görevler + "Hepsini bugüne taşı".
 - Hızlı ekleme yazılan kelimeleri anlar (`lib/quickParse.ts`): `bugün`, `yarın`, `öbür gün`, gün adları, `15.01`, `15 ocak` → tarih; `14:00`, `saat 9`, `saat 9:30` → saat; `30dk`, `2sa`, `1,5 saat`, `45 dakika` → süre; `#proje` → proje; `!yüksek`/`!orta`/`!düşük` (`!3/!2/!1`) → öncelik. Algılananlar altta etiket olarak görünür, × ile yok sayılır.
@@ -33,7 +34,7 @@ Ekranlar:
 - Bildirimler: proje oluştur/güncelle/sil ve aramadan görev ekleme kısa bildirim gösterir. Başarısız her değişiklik `main.tsx`'teki `MutationCache.onError` ile "Kaydedilemedi: …" bildirimi verir; hatayı kendisi gösteren mutation'lar `meta: { showsOwnError: true }` taşır (hızlı ekleme, not, proje formu, yedek, tekrar).
 - Boş durumlar (`EmptyState`): küçük çizim (görev kartı + ikon rozeti; `tone="success"` yeşil) + başlık + açıklama + eylem düğmesi. Gün sayfasında bugün / ileri / geçmiş gün için farklı metin; aramada sonuç yoksa aranan metni bugüne görev olarak ekleme düğmesi; notlar boşsa `/gun/BUGÜN#gunun-notu` (not alanına odaklanır).
 - Gün sayfasında açık görevler sürükle-bırak ile sıralanır (tutamaç satırın solunda, üzerine gelince görünür; klavyeyle Boşluk + ↑/↓).
-- Sol menü (`Layout`) tüm iç sayfalarda ortak: Ara, Takvim, Günün planı, Sonra (açık tarihsiz sayısı), Onay bekleyenler (sayaçlı), Notlar, İstatistikler, Yedekler, Çöp kutusu, Projeler + aktif proje listesi. Takvim başlığında da Onay bekleyenler ve Projeler bağlantısı var.
+- Sol menü (`Layout`) tüm iç sayfalarda ortak: Ara, Takvim, Günün planı, Sonra (açık tarihsiz sayısı), Onay bekleyenler (sayaçlı), Notlar, Haftalık değerlendirme, İstatistikler, Yedekler, Çöp kutusu, Projeler + aktif proje listesi. Takvim başlığında da Onay bekleyenler ve Projeler bağlantısı var.
 - Dar ekran: menü üstteki düğmeyle daraltılır (yalnızca ikonlar, `localStorage` `jobplanner.sidebarCollapsed`); `md` (768 px) altında menü gizlenir, üstte menü düğmeli çubuk çıkar ve menü soldan çekmece olarak açılır (bağlantıya basınca ya da Esc ile kapanır). Layout `--sidebar-w` CSS değişkenini verir (toplu işlem çubuğu buna göre ortalanır). Takvimde `sm` altında etiketler yerine renkli noktalar, hafta görünümü `md` altında günleri alt alta dizer; toplu işlem çubuğunda `sm` altında yalnızca ikonlar.
 - Gün sayfasında görevler: hızlı ekleme (Enter), satırda tıklanabilir durum etiketi (`StatusMenu`, tüm durumlardan seçilir) + tek tıkla sonraki adım (Onayla → Başla → Tamamla), daire ile tamamla/geri al, satıra tıklayınca satır içi düzenleyici (başlık, açıklama, durum, öncelik, tarih, yarına taşı, iptal, sil). Tamamlanan/iptal edilenler "Kapananlar" bölümünde.
 - Klavye: takvimde ← → ay/hafta, `A`/`H` ay/hafta görünümü, `N` bugüne hızlı ekleme, gün sayfasında ← → gün, `N` yeni görev kutusu; ikisinde de `T` bugüne gider. Kısayollar input/textarea/select içindeyken çalışmaz.
@@ -64,7 +65,7 @@ Go Homebrew ile kurulu: `/opt/homebrew/bin/go` (Makefile PATH'e ekler). Veritaba
 ```
 backend/  (Go modülü: jobplanner, SQLite: modernc.org/sqlite — cgo yok)
   cmd/jobplanner/main.go     flag'ler: -addr (JOBPLANNER_ADDR), -db (JOBPLANNER_DB), -backup-dir (JOBPLANNER_BACKUP_DIR; varsayılan db'nin yanında backups/), -backup-keep (14)
-  internal/backup/           VACUUM INTO ile tutarlı yedek; açılışta ve saatte bir kontrol, son yedek 24 saatten eskiyse yenisi; en yeni N tutulur
+  internal/backup/           VACUUM INTO ile tutarlı yedek; restore.go yedeğe dönme; açılışta ve saatte bir kontrol, son yedek 24 saatten eskiyse yenisi; en yeni N tutulur
   internal/db/               SQLite açma + gömülü migration'lar (migrations/NNN_*.sql, schema_migrations tablosu)
   internal/store/            tüm SQL; ValidationError → 400, ErrNotFound → 404
   internal/api/              net/http, Go 1.22+ desenleri ("GET /api/calendar")
@@ -75,7 +76,7 @@ frontend/ (Vite + React 19 + TS + Tailwind v4 + TanStack Query + react-router)
   src/lib/hooks.ts           TanStack Query hook'ları + query key'leri (qk). Görev listeleri ['tasks', filtre] ile cache'lenir;
                              güncelleme/silme tüm açık listelere optimistic uygulanır ve filtreye uymayan görev listeden düşer
   src/lib/tasks.ts           durum/öncelik etiketleri, renkler, NEXT_STEP akışı
-  src/pages/                 CalendarPage, DayPage, LaterPage, TrashPage, ApprovalPage, ProjectsPage, ProjectPage, NotesPage, SearchPage, StatsPage
+  src/pages/                 CalendarPage, DayPage, LaterPage, ReviewPage, TrashPage, BackupPage, ApprovalPage, ProjectsPage, ProjectPage, NotesPage, SearchPage, StatsPage
   src/components/ui.tsx      ortak UI parçaları: cn, Button/IconButton (buttonClass), fieldClass/labelClass, Page, PageHeader,
                              Card, EmptyState, Spinner, ProgressBar, Kbd, Columns (geniş sayfada ana + yan sütun; gün ve proje sayfasında Kapananlar ve günün notu yanda, `Page split`) — yeni sayfa/bileşen bunları kullanır
   src/components/Layout.tsx  sol menü + içerik düzeni; Logo.tsx uygulama logosu
@@ -100,6 +101,9 @@ API:
 - `GET /api/trash` → `{days, items:[{id, deleted_at, task}]}` (yeni silinen önce), `POST /api/trash/{id}/restore` → görev, `DELETE /api/trash/{id}`, `DELETE /api/trash` (boşalt) → `{deleted}`
 - `GET /api/notes`, `GET|PUT /api/notes/{date}` `{body}` (boş body notu siler). Takvim özeti `has_note` da döner.
 - `GET /api/backups` → `{dir, keep, backups:[{name,size,created_at}]}` (yeniden eskiye), `POST /api/backups` şimdi yedek alır, `GET /api/backups/{name}` dosyayı indirir (yalnızca `jobplanner-YYYY-MM-DD-HHMMSS.db` adları)
+- `POST /api/backups/{name}/restore` → `{restored, safety}` (safety: dönmeden önce alınan yedek); bilinmeyen ad 404, daha yeni sürüm yedeği 409
+- `GET /api/export.csv` → tüm görevler CSV
+- `GET /api/review?from=&to=` → `{completed, open, postponed, planned_count, planned_done, planned_minutes, done_minutes, created, projects:[{project_id, done}]}` (tamamlanma günü `date(completed_at,'localtime')`)
 - `GET /api/export` → tüm proje, görev, alt adım, not ve tekrar kuralları JSON olarak (indirme)
 - `GET /api/search?q=` → `{tasks, projects, notes}` (görevlerde başlık eşleşmeleri önce, en fazla 100)
 - `GET /api/stats?today=YYYY-MM-DD&days=30` → `{by_status, overdue, due_today, completed_by_day, created_in_range}`; `today` istemcinin local tarihi

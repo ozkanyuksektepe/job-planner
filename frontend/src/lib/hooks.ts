@@ -35,6 +35,8 @@ export const qk = {
   statsAll: ['stats'] as const,
   backups: ['backups'] as const,
   trash: ['trash'] as const,
+  review: (from: string, to: string) => ['review', from, to] as const,
+  reviewAll: ['review'] as const,
   subtasks: (taskId: number) => ['subtasks', taskId] as const,
 }
 
@@ -159,6 +161,7 @@ function useInvalidateAll() {
       qc.invalidateQueries({ queryKey: qk.searchAll }),
       qc.invalidateQueries({ queryKey: qk.statsAll }),
       qc.invalidateQueries({ queryKey: qk.trash }),
+      qc.invalidateQueries({ queryKey: qk.reviewAll }),
     ])
 }
 
@@ -465,3 +468,20 @@ export function useCreateBackup() {
     onSettled: () => qc.invalidateQueries({ queryKey: qk.backups }),
   })
 }
+
+/**
+ * Replaces all data with a backup's. The server first backs up the data as it was; the toast
+ * offers to go back to that copy. Every cached query is refetched afterwards.
+ */
+export function useRestoreBackup() {
+  const qc = useQueryClient()
+  const mutation = useMutation({
+    mutationFn: api.restoreBackup,
+    meta: SHOWS_OWN_ERROR,
+    onSettled: () => qc.invalidateQueries(),
+  })
+  return mutation
+}
+
+export const useReview = (from: string, to: string) =>
+  useQuery({ queryKey: qk.review(from, to), queryFn: () => api.review(from, to) })

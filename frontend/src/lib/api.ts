@@ -144,6 +144,21 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export type BackupInfo = { name: string; size: number; created_at: string }
+/** The weekly review of [from, to]. */
+export type Review = {
+  from: string
+  to: string
+  completed: Task[]
+  open: Task[]
+  postponed: Task[]
+  planned_count: number
+  planned_done: number
+  planned_minutes: number
+  done_minutes: number
+  created: number
+  projects: { project_id: number; done: number }[]
+}
+
 export type BackupList = { dir: string; keep: number; backups: BackupInfo[] }
 
 export const api = {
@@ -188,6 +203,11 @@ export const api = {
 
   backups: () => request<BackupList>('/api/backups'),
   createBackup: () => request<BackupInfo>('/api/backups', { method: 'POST' }),
+  restoreBackup: (name: string) =>
+    request<{ restored: string; safety: BackupInfo }>(`/api/backups/${encodeURIComponent(name)}/restore`, {
+      method: 'POST',
+    }),
+  review: (from: string, to: string) => request<Review>(`/api/review?from=${from}&to=${to}`),
 
   notes: () => request<DayNote[]>('/api/notes'),
   note: (date: string) => request<DayNote>(`/api/notes/${date}`),

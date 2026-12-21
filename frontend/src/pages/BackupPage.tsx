@@ -1,8 +1,10 @@
 import { useState, type ReactNode } from 'react'
-import { Check, Copy, DatabaseBackup, Download, FileJson, History } from 'lucide-react'
+import { Check, Copy, DatabaseBackup, Download, FileJson, FileSpreadsheet, History, RotateCcw } from 'lucide-react'
+import { ConfirmModal } from '../components/Modal'
+import type { BackupInfo } from '../lib/api'
 import Layout from '../components/Layout'
 import { Button, buttonClass, Card, EmptyState, Page, PageHeader, Spinner } from '../components/ui'
-import { useBackups, useCreateBackup } from '../lib/hooks'
+import { useBackups, useCreateBackup, useRestoreBackup } from '../lib/hooks'
 import { toast } from '../lib/toast'
 
 const dateTimeFmt = new Intl.DateTimeFormat('tr-TR', {
@@ -34,6 +36,21 @@ export default function BackupPage() {
   const create = useCreateBackup()
   const [copied, setCopied] = useState(false)
   const latest = data?.backups[0]
+  const restore = useRestoreBackup()
+  const [restoring, setRestoring] = useState<BackupInfo | null>(null)
+
+  const restoreTo = (b: BackupInfo, isUndo = false) =>
+    restore.mutate(b.name, {
+      onSuccess: ({ safety }) =>
+        toast({
+          message: isUndo
+            ? 'Geri yüklemeden önceki hale dönüldü'
+            : `${dateTimeFmt.format(new Date(b.created_at))} yedeğine dönüldü`,
+          duration: isUndo ? undefined : 15_000,
+          undo: isUndo ? undefined : () => restoreTo(safety, true),
+        }),
+      onError: (e) => toast({ message: `Geri yüklenemedi: ${e.message}` }),
+    })
 
   const backupNow = () =>
     create.mutate(undefined, {
@@ -138,13 +155,24 @@ export default function BackupPage() {
                             {ago(b.created_at)} · {size(b.size)}
                           </div>
                         </div>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          icon={RotateCcw}
+                          disabled={restore.isPending}
+                          onClick={() => setRestoring(b)}
+                          title="Tüm verileri bu yedekteki haline döndür"
+                        >
+                          <span className="sr-only sm:not-sr-only">Bu yedeğe dön</span>
+                        </Button>
                         <a
                           href={`/api/backups/${encodeURIComponent(b.name)}`}
                           download
                           className={buttonClass('ghost', 'sm')}
+                          title="Yedek dosyasını indir"
                         >
                           <Download className="size-3.5" />
-                          İndir
+                          <span className="sr-only sm:not-sr-only">İndir</span>
                         </a>
                       </li>
                     ))}
@@ -168,16 +196,53 @@ export default function BackupPage() {
                 </a>
               </Card>
 
+              <Card className="flex flex-wrap items-center gap-4 p-5">
+                <span className="flex size-9 items-center justify-center rounded-lg bg-zinc-100">
+                  <FileSpreadsheet className="size-4 text-zinc-500" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-sm font-semibold text-zinc-900">Tablo olarak</h2>
+                  <p className="text-[13px] text-zinc-500">
+                    Tüm görevleri Excel ya da Numbers'ta açılan bir CSV dosyası olarak indirin (gün, saat, süre, proje,
+                    durum…).
+                  </p>
+                </div>
+                <a href="/api/export.csv" download className={buttonClass('secondary', 'md')}>
+                  <Download className="size-4" />
+                  CSV indir
+                </a>
+              </Card>
+
               <div className="rounded-xl border border-dashed border-zinc-200 px-5 py-4 text-[13px] leading-relaxed text-zinc-500">
-                <b className="font-semibold text-zinc-700">Yedekten geri yüklemek için:</b> uygulamayı kapatın, istediğiniz
-                yedek dosyasını veritabanı dosyasının (<code className="font-mono text-xs">jobplanner.db</code>) yerine
-                aynı adla koyun, yanındaki <code className="font-mono text-xs">jobplanner.db-wal</code> ve{' '}
-                <code className="font-mono text-xs">jobplanner.db-shm</code> dosyalarını silin ve uygulamayı yeniden
-                başlatın. Önce mevcut dosyaların bir kopyasını almayı unutmayın.
+                <b className="font-semibold text-zinc-700">Yedeğe dönmek:</b> listede “Bu yedeğe dön”e basın. Tüm
+                görevler, projeler ve notlar o yedekteki haline döner; önce mevcut hali kendiliğinden yedeklenir, bu yüzden
+                bildirimden ya da listedeki o yedekten geri alabilirsiniz. Başka bir bilgisayardan gelen bir yedeği
+                kullanmak için dosyayı yukarıdaki klasöre aynı ad biçimiyle koyun.
               </div>
             </div>
           )
         )}
+
+        <ConfirmModal
+          open={restoring != null}
+          onClose={() => setRestoring(null)}
+          onConfirm={() => {
+            if (restoring) restoreTo(restoring)
+            setRestoring(null)
+          }}
+          title="Bu yedeğe dönülsün mü?"
+          message={
+            <>
+              Tüm görevler, projeler, notlar ve çöp kutusu{' '}
+              <b className="font-semibold text-zinc-800">
+                {restoring && dateTimeFmt.format(new Date(restoring.created_at))}
+              </b>{' '}
+              tarihindeki haline döner; sonradan yapılan değişiklikler kaybolur. Mevcut hal önce yedeklenir, isterseniz
+              ondan geri dönebilirsiniz.
+            </>
+          }
+          confirmLabel="Bu yedeğe dön"
+        />
       </Page>
     </Layout>
   )

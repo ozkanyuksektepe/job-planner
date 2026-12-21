@@ -43,6 +43,7 @@ func (a *API) Register(mux *http.ServeMux) {
 
 	mux.HandleFunc("GET /api/search", a.search)
 	mux.HandleFunc("GET /api/stats", a.withRepeats(a.stats))
+	mux.HandleFunc("GET /api/review", a.review)
 
 	mux.HandleFunc("GET /api/notes", a.listNotes)
 	mux.HandleFunc("GET /api/notes/{date}", a.getNote)
@@ -57,6 +58,8 @@ func (a *API) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/backups", a.createBackup)
 	mux.HandleFunc("GET /api/backups/{name}", a.downloadBackup)
 	mux.HandleFunc("GET /api/export", a.export)
+	mux.HandleFunc("GET /api/export.csv", a.exportCSV)
+	mux.HandleFunc("POST /api/backups/{name}/restore", a.restoreBackup)
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "unknown endpoint")
@@ -254,6 +257,17 @@ func (a *API) deleteTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// GET /api/review?from=&to= → the weekly review of that span
+func (a *API) review(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	rv, err := a.store.WeeklyReview(r.Context(), q.Get("from"), q.Get("to"))
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, rv)
 }
 
 func (a *API) listTrash(w http.ResponseWriter, r *http.Request) {

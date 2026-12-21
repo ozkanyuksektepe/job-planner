@@ -35,6 +35,19 @@ func Open(path string) (*sql.DB, error) {
 	return conn, nil
 }
 
+// Versions returns the migration versions this build knows.
+func Versions() (map[string]bool, error) {
+	names, err := fs.Glob(migrations, "migrations/*.sql")
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, name := range names {
+		out[strings.TrimSuffix(strings.TrimPrefix(name, "migrations/"), ".sql")] = true
+	}
+	return out, nil
+}
+
 func migrate(conn *sql.DB) error {
 	if _, err := conn.Exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
 		version TEXT PRIMARY KEY,
