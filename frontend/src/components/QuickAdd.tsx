@@ -1,8 +1,8 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { CalendarDays, Clock, Flag, Hourglass, Plus, X } from 'lucide-react'
-import { useCreateTask, useProjects } from '../lib/hooks'
+import { CalendarDays, Clock, Flag, Hourglass, LayoutTemplate, Plus, X } from 'lucide-react'
+import { useApplyTemplate, useCreateTask, useProjects, useTemplates } from '../lib/hooks'
 import { parseKey } from '../lib/dates'
-import { parseQuickAdd, startOfToday, type ParseKind } from '../lib/quickParse'
+import { matchTemplates, parseQuickAdd, startOfToday, templateTitle, type ParseKind } from '../lib/quickParse'
 import { PRIORITY_COLOR } from '../lib/tasks'
 import { toast } from '../lib/toast'
 import { Button, cn } from './ui'
@@ -32,14 +32,26 @@ export default function QuickAdd({ date, projectId, autoFocus, onEscape, undated
   const [ignored, setIgnored] = useState<ReadonlySet<ParseKind>>(new Set())
   const [focused, setFocused] = useState(false)
   const create = useCreateTask()
+  const apply = useApplyTemplate()
   const { data: projects } = useProjects()
+  const { data: templates } = useTemplates()
   const activeProjects = projects?.filter((p) => !p.archived) ?? []
 
   // Words like "yarın", "#proje", "!yüksek" set the task's fields (see lib/quickParse.ts).
   const parsed = useMemo(
-    () => parseQuickAdd(title, projects ?? [], startOfToday(), ignored),
-    [title, projects, ignored],
+    () => parseQuickAdd(title, projects ?? [], startOfToday(), ignored, templates ?? []),
+    [title, projects, ignored, templates],
   )
+  // While a "+name" is being typed, templates it could mean.
+  const lastWord = /(^|\s)(\+\S*)$/.exec(title)?.[2]
+  const suggestions =
+    lastWord && templates?.length && !ignored.has('template')
+      ? matchTemplates(lastWord.slice(1), templates).slice(0, 6)
+      : []
+  // One candidate that is already taken (its chip shows) needs no list.
+  if (suggestions.length === 1 && parsed.template?.id === suggestions[0].id) suggestions.length = 0
+  const completeTemplate = (name: string) =>
+    setTitle(title.slice(0, title.length - lastWord!.length) + '+' + name.toLocaleLowerCase('tr-TR').replace(/\s+/g, '') + ' ')
   const ignore = (k: ParseKind) => setIgnored((cur) => new Set(cur).add(k))
 
   const submit = () => {
@@ -51,6 +63,30 @@ export default function QuickAdd({ date, projectId, autoFocus, onEscape, undated
     // put the text back if saving fails and nothing new was typed.
     setTitle('')
     setIgnored(new Set())
+    const toast_ = () => {
+      // A typed date can send the task away from the page it was typed on.
+      if ((date || undated) && parsed.date && parsed.date.key !== date)
+        toast({ message: `Görev eklendi: ${parsed.date.label}` })
+    }
+    if (parsed.template) {
+      // The template fills in what was not typed; the rest of the text is added to its title.
+      const project = parsed.project?.id ?? projectId ?? pickedProject
+      apply.mutate(
+        {
+          id: parsed.template.id,
+          input: {
+            plan_date: planDate,
+            title: templateTitle(parsed.template, parsed.title),
+            ...(project != null && { project_id: project }),
+            ...(parsed.priority && { priority: parsed.priority.value }),
+            ...(parsed.time && { plan_time: parsed.time }),
+            ...(parsed.estimate && { estimate_minutes: parsed.estimate.minutes }),
+          },
+        },
+        { onSuccess: toast_, onError: () => setTitle((cur) => cur || raw) },
+      )
+      return
+    }
     create.mutate(
       {
         title: t,
@@ -61,17 +97,18 @@ export default function QuickAdd({ date, projectId, autoFocus, onEscape, undated
         estimate_minutes: parsed.estimate?.minutes ?? null,
       },
       {
-        onSuccess: () => {
-          // A typed date can send the task away from the page it was typed on.
-          if ((date || undated) && parsed.date && parsed.date.key !== date)
-            toast({ message: `Görev eklendi: ${parsed.date.label}` })
-        },
+        onSuccess: toast_,
         onError: () => setTitle((cur) => cur || raw),
       },
     )
   }
 
   const chips = [
+    parsed.template && (
+      <Chip key="template" icon={<LayoutTemplate className="size-3" />} onRemove={() => ignore('template')}>
+        Şablon: {parsed.template.name}
+      </Chip>
+    ),
     parsed.date && (
       <Chip key="date" icon={<CalendarDays className="size-3" />} onRemove={() => ignore('date')}>
         {parsed.date.label}
@@ -168,11 +205,29 @@ export default function QuickAdd({ date, projectId, autoFocus, onEscape, undated
         )}
 
         {create.isError && <span className="shrink-0 text-xs text-rose-600">Kaydedilemedi</span>}
-        <Button type="submit" variant="primary" size="sm" disabled={!title.trim()}>
+        <Button type="submit" variant="primary" size="sm" disabled={!title.trim() || apply.isPending}>
           Ekle
         </Button>
       </div>
 
+      {focused && suggestions.length > 0 && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 pl-6" aria-label="Şablonlar">
+          <span className="text-xs text-zinc-400">Şablon:</span>
+          {suggestions.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onMouseDown={(e) => e.preventDefault()} // keep focus in the input
+              onClick={() => completeTemplate(t.name)}
+              className="inline-flex h-6 items-center gap-1.5 rounded-md border border-zinc-200 px-2 text-xs text-zinc-700 hover:border-zinc-300 hover:bg-zinc-50"
+            >
+              <LayoutTemplate className="size-3 text-zinc-400" />
+              {t.name}
+              {t.subtasks.length > 0 && <span className="text-zinc-400">· {t.subtasks.length} adım</span>}
+            </button>
+          ))}
+        </div>
+      )}
       {chips.length > 0 ? (
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5 pl-6">{chips}</div>
       ) : (
@@ -180,7 +235,13 @@ export default function QuickAdd({ date, projectId, autoFocus, onEscape, undated
         !title && (
           <p className="mt-1 pl-6 text-xs text-zinc-400">
             İpucu: <Code>yarın</Code>, <Code>cuma</Code>, <Code>15 ocak</Code> tarih; <Code>14:00</Code> saat;{' '}
-            <Code>30dk</Code>, <Code>2sa</Code> süre; <Code>#proje</Code> proje; <Code>!yüksek</Code> öncelik belirler.
+            <Code>30dk</Code>, <Code>2sa</Code> süre; <Code>#proje</Code> proje; <Code>!yüksek</Code> öncelik belirler
+            {templates?.length ? (
+              <>
+                ; <Code>+şablon</Code> şablondan ekler
+              </>
+            ) : null}
+            .
           </p>
         )
       )}

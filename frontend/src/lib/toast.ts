@@ -7,6 +7,8 @@ export type Toast = {
   id: number
   message: string
   undo?: () => void
+  /** Another button, e.g. "Aç" to go to what was just made; pressing it closes the toast. */
+  action?: { label: string; onClick: () => void }
   /** Runs when the toast goes away without undo being pressed. */
   onExpire?: () => void
   /** How long it stays, in ms (default 5 s). */
@@ -46,6 +48,11 @@ function remove(id: number): Toast | undefined {
 /** Closes a toast as if its time ran out. */
 export function expire(id: number) {
   remove(id)?.onExpire?.()
+}
+
+/** Presses a toast's action button. */
+export function act(id: number) {
+  remove(id)?.action?.onClick()
 }
 
 /** Presses a toast's undo. */

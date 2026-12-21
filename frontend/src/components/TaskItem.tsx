@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
+  BookmarkPlus,
   CalendarArrowUp,
   CalendarDays,
   Check,
@@ -15,7 +16,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import type { Repeat, Task, TaskPatch, TaskStatus } from '../lib/api'
+import type { RepeatRule, Task, TaskPatch, TaskStatus } from '../lib/api'
+import RepeatField from './RepeatField'
 import { snippet } from '../lib/search'
 import { plainText } from '../lib/markdown'
 import MarkdownField from './MarkdownField'
@@ -25,7 +27,15 @@ import { SelectBox, useSelection } from './Selection'
 import { useTaskCursor } from './TaskCursor'
 import { isTypingTarget } from '../lib/palette'
 import SubtaskList from './SubtaskList'
-import { useDeleteTaskWithUndo, useProjects, useSetRepeat, useUpdateTask, useUpdateWithUndo } from '../lib/hooks'
+import {
+  useDeleteTaskWithUndo,
+  useProjects,
+  useSetRepeat,
+  useTemplateFromTask,
+  useUpdateTask,
+  useUpdateWithUndo,
+} from '../lib/hooks'
+import { useNavigate } from 'react-router-dom'
 import { addDays, formatShortDate, parseKey, toKey, todayKey } from '../lib/dates'
 import {
   NEXT_STEP,
@@ -34,11 +44,11 @@ import {
   PRIORITY_BAR,
   PRIORITY_COLOR,
   PRIORITY_LABEL,
-  REPEATS,
   STATUS_LABEL,
   STATUS_ORDER,
   isClosed,
-  repeatLabel,
+  describeRule,
+  ruleOf,
 } from '../lib/tasks'
 import { toast } from '../lib/toast'
 import { ESTIMATES, formatDuration } from '../lib/time'
@@ -283,7 +293,7 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
               {task.repeat && (
                 <span className="inline-flex items-center gap-1" title="Tekrarlayan görev">
                   <Repeat2 className="size-3" />
-                  {repeatLabel(task.repeat, parseKey(task.repeat_start)!)}
+                  {describeRule(ruleOf(task)!, parseKey(task.repeat_start)!)}
                 </span>
               )}
               {showDate &&
@@ -364,6 +374,8 @@ function TaskEditor({
   const [description, setDescription] = useState(task.description)
   const del = useDeleteTaskWithUndo()
   const setRepeat = useSetRepeat()
+  const toTemplate = useTemplateFromTask()
+  const navigate = useNavigate()
   const { data: projects } = useProjects()
   // Archived projects are offered only if the task is already in one.
   const projectOptions = projects?.filter((p) => !p.archived || p.id === task.project_id) ?? []
@@ -391,15 +403,15 @@ function TaskEditor({
   // Save pending text when the editor closes.
   useEffect(() => () => commitRef.current(), [])
 
-  const changeRepeat = (repeat: Repeat | null) => {
+  const changeRepeat = (rule: RepeatRule | null) => {
     const wasRepeating = task.repeat != null
     setRepeat.mutate(
-      { id: task.id, repeat },
+      { id: task.id, rule },
       {
         onSuccess: () =>
           toast({
-            message: repeat
-              ? `${wasRepeating ? 'Tekrar değişti' : 'Tekrarlayan görev oldu'}: ${repeatLabel(repeat, parseKey(task.plan_date)!).toLocaleLowerCase('tr-TR')}`
+            message: rule
+              ? `${wasRepeating ? 'Tekrar değişti' : 'Tekrarlayan görev oldu'}: ${describeRule(rule, parseKey(task.plan_date)!).toLocaleLowerCase('tr-TR')}`
               : 'Tekrar durduruldu',
           }),
         onError: (e) => toast({ message: `Tekrar ayarlanamadı: ${e.message}` }),
@@ -605,6 +617,27 @@ function TaskEditor({
           </Button>
         )}
 
+        <Button
+          size="sm"
+          icon={BookmarkPlus}
+          disabled={toTemplate.isPending}
+          title="Bu görevi alt adımlarıyla şablon yapar; Şablonlar sayfasından ya da hızlı eklemede +ad ile eklenir"
+          onClick={() =>
+            toTemplate.mutate(
+              { task, title: title.trim() || task.title, description },
+              {
+                onSuccess: (t) =>
+                  toast({
+                    message: `Şablon kaydedildi: ${t.name}`,
+                    action: { label: 'Şablonlar', onClick: () => navigate('/sablonlar') },
+                  }),
+              },
+            )
+          }
+        >
+          Şablon olarak kaydet
+        </Button>
+
         <div className="ml-auto flex items-center gap-1.5">
           <Button
             size="sm"
@@ -622,54 +655,6 @@ function TaskEditor({
           </Button>
         </div>
       </div>
-    </div>
-  )
-}
-
-/**
- * Repeat choice. The task's own day sets the weekday / day of month; changing or ending a
- * series removes its later occurrences that were not started yet.
- */
-function RepeatField({
-  task,
-  onChange,
-  pending,
-}: {
-  task: Task
-  onChange: (r: Repeat | null) => void
-  pending: boolean
-}) {
-  const day = parseKey(task.plan_date)
-  // An occurrence moved off its weekday/day of month still shows its series' rule.
-  const seriesDay = parseKey(task.repeat_start) ?? day
-  const label = (r: Repeat) => repeatLabel(r, task.repeat === r && seriesDay ? seriesDay : day!)
-  return (
-    <div>
-      <label className={labelClass} htmlFor={`repeat-${task.id}`}>
-        Tekrar
-      </label>
-      <select
-        id={`repeat-${task.id}`}
-        value={task.repeat ?? ''}
-        disabled={!day || pending}
-        onChange={(e) => onChange((e.target.value || null) as Repeat | null)}
-        title={
-          !day
-            ? 'Tekrar için önce bir tarih seçin'
-            : task.repeat
-              ? 'Değiştirmek veya durdurmak bu görevden sonraki, başlanmamış tekrarları siler'
-              : undefined
-        }
-        className={fieldClass}
-      >
-        <option value="">{task.repeat ? 'Tekrarı durdur' : 'Tekrarlanmaz'}</option>
-        {day &&
-          REPEATS.map((r) => (
-            <option key={r} value={r}>
-              {label(r)}
-            </option>
-          ))}
-      </select>
     </div>
   )
 }

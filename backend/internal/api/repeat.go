@@ -40,28 +40,34 @@ func (a *API) withRepeats(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// setRepeat: PUT /api/tasks/{id}/repeat {"repeat": "daily"|"weekdays"|"weekly"|"monthly"|null}
+// setRepeat: PUT /api/tasks/{id}/repeat
+// {"repeat": "daily"|"weekdays"|"weekly"|"monthly"|null, "interval"?: N, "weekdays"?: [1..7],
+//
+//	"month_week"?: 1..4|-1|null}
 func (a *API) setRepeat(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
 		return
 	}
 	var body struct {
-		Repeat *string `json:"repeat"`
+		Repeat    *string `json:"repeat"`
+		Interval  int     `json:"interval"`
+		Weekdays  []int   `json:"weekdays"`
+		MonthWeek *int    `json:"month_week"`
 	}
 	if !decode(w, r, &body) {
 		return
 	}
-	freq := ""
+	rule := store.RepeatRule{Interval: body.Interval, Weekdays: body.Weekdays, MonthWeek: body.MonthWeek}
 	if body.Repeat != nil {
-		freq = *body.Repeat
+		rule.Freq = *body.Repeat
 	}
-	t, err := a.store.SetRepeat(r.Context(), id, freq)
+	t, err := a.store.SetRepeatRule(r.Context(), id, rule)
 	if err != nil {
 		handleErr(w, err)
 		return
 	}
-	if freq != "" {
+	if rule.Freq != "" {
 		if err := a.generate(r.Context(), ""); err != nil {
 			handleErr(w, err)
 			return

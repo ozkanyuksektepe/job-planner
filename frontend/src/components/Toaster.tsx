@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Undo2, X } from 'lucide-react'
-import { expire, flushToasts, hold, undo, useToasts } from '../lib/toast'
+import { act, expire, flushToasts, hold, undo, useToasts } from '../lib/toast'
 
 /** Bottom-center stack of toasts; mount once. */
 export default function Toaster() {
@@ -25,6 +25,14 @@ export default function Toaster() {
           className="toast-in pointer-events-auto flex max-w-md items-center gap-3 rounded-xl bg-zinc-900 py-2 pr-2 pl-4 text-sm text-white shadow-pop"
         >
           <span className="min-w-0 truncate">{t.message}</span>
+          {t.action && (
+            <button
+              onClick={() => act(t.id)}
+              className="flex h-7 shrink-0 items-center rounded-lg px-2.5 text-[13px] font-semibold text-indigo-300 hover:bg-white/10 dark:text-indigo-600"
+            >
+              {t.action.label}
+            </button>
+          )}
           {t.undo && (
             <button
               onClick={() => undo(t.id)}

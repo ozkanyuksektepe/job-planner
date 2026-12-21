@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"jobplanner/internal/backup"
@@ -95,6 +96,44 @@ var priorityCSV = []string{"", "Düşük", "Orta", "Yüksek"}
 
 var repeatCSV = map[string]string{"daily": "Her gün", "weekdays": "Hafta içi", "weekly": "Her hafta", "monthly": "Her ay"}
 
+// repeatText is a task's repeat rule in short words: "Her hafta", "2 haftada bir (Pzt, Per)",
+// "Her ay (son hafta)".
+func repeatText(t store.Task) string {
+	if t.Repeat == nil {
+		return ""
+	}
+	out := repeatCSV[*t.Repeat]
+	if n := t.RepeatInterval; n != nil && *n > 1 {
+		unit := map[string]string{"daily": "günde", "weekly": "haftada", "monthly": "ayda"}[*t.Repeat]
+		if *t.Repeat == "monthly" && *n%12 == 0 {
+			out = strconv.Itoa(*n/12) + " yılda bir"
+			if *n == 12 {
+				out = "Her yıl"
+			}
+		} else {
+			out = strconv.Itoa(*n) + " " + unit + " bir"
+		}
+	}
+	var extra []string
+	short := []string{"", "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"}
+	for _, d := range t.RepeatWeekdays {
+		if d >= 1 && d <= 7 {
+			extra = append(extra, short[d])
+		}
+	}
+	if w := t.RepeatMonthWeek; w != nil {
+		if *w == -1 {
+			extra = append(extra, "ayın son haftası")
+		} else {
+			extra = append(extra, "ayın "+strconv.Itoa(*w)+". haftası")
+		}
+	}
+	if len(extra) > 0 {
+		out += " (" + strings.Join(extra, ", ") + ")"
+	}
+	return out
+}
+
 // GET /api/export.csv → every task as a spreadsheet (UTF-8 with BOM and ";" so Excel in
 // Turkish opens it as columns).
 func (a *API) exportCSV(w http.ResponseWriter, r *http.Request) {
@@ -144,7 +183,7 @@ func (a *API) exportCSV(w http.ResponseWriter, r *http.Request) {
 			subs = fmt.Sprintf("%d/%d", t.SubtasksDone, t.SubtasksTotal)
 		}
 		cw.Write([]string{strconv.FormatInt(t.ID, 10), t.Title, statusCSV[t.Status], priorityCSV[t.Priority],
-			str(t.PlanDate), str(t.PlanTime), est, project, repeatCSV[str(t.Repeat)], subs, strconv.Itoa(t.PostponeCount),
+			str(t.PlanDate), str(t.PlanTime), est, project, repeatText(t), subs, strconv.Itoa(t.PostponeCount),
 			t.Description, local(&t.CreatedAt), local(t.CompletedAt)})
 	}
 	cw.Flush()

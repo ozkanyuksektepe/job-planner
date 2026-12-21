@@ -1,4 +1,4 @@
-import type { Project } from './api'
+import type { Project, Template } from './api'
 import { addDays, formatShortDate, parseKey, relativeDayLabel, toKey } from './dates'
 import { fold } from './search'
 import { formatDuration } from './time'
@@ -10,9 +10,10 @@ import { formatDuration } from './time'
 //   priority  !yüksek !orta !düşük  or  !3 !2 !1
 //   time      14:00, 9:30, saat 14, saat 9:30
 //   duration  30dk, 45 dk, 1sa, 1,5 sa, 2 saat, 90 dakika
+//   template  +fatura  (start of a template name, spaces ignored): the task is made from it
 // The matched words are taken out of the title.
 
-export type ParseKind = 'date' | 'project' | 'priority' | 'time' | 'estimate'
+export type ParseKind = 'date' | 'project' | 'priority' | 'time' | 'estimate' | 'template'
 
 export type QuickParse = {
   title: string
@@ -21,6 +22,21 @@ export type QuickParse = {
   priority?: { value: number; label: string }
   time?: string
   estimate?: { minutes: number; label: string }
+  template?: Pick<Template, 'id' | 'name' | 'title'>
+}
+
+/** A task title from a template and the rest of what was typed: "Fatura kes – ACME". */
+export const templateTitle = (tpl: Pick<Template, 'title'>, extra: string) =>
+  extra.trim() ? `${tpl.title} – ${extra.trim()}` : tpl.title
+
+/** A name as typed after # or +: folded, without spaces. */
+export const nameKey = (name: string) => fold(name).replace(/\s+/g, '')
+
+/** Templates whose name starts with what is typed after "+" (exact match first). */
+export function matchTemplates<T extends Pick<Template, 'name'>>(typed: string, templates: T[]): T[] {
+  const q = nameKey(typed)
+  const exact = templates.filter((t) => nameKey(t.name) === q)
+  return [...exact, ...templates.filter((t) => nameKey(t.name) !== q && nameKey(t.name).startsWith(q))]
 }
 
 const WEEKDAYS = ['pazar', 'pazartesi', 'sali', 'carsamba', 'persembe', 'cuma', 'cumartesi'] // getDay() order
@@ -72,6 +88,7 @@ export function parseQuickAdd(
   projects: Pick<Project, 'id' | 'name' | 'color' | 'archived'>[],
   today: Date,
   ignore: ReadonlySet<ParseKind> = new Set(),
+  templates: Pick<Template, 'id' | 'name' | 'title'>[] = [],
 ): QuickParse {
   const words = text.split(/\s+/).filter(Boolean)
   const used = new Set<number>()
@@ -110,6 +127,15 @@ export function parseQuickAdd(
         out.estimate = { minutes: min, label: formatDuration(min) }
         used.add(i)
         if (!joined) used.add(++i)
+        continue
+      }
+    }
+
+    if (!out.template && !ignore.has('template') && w.startsWith('+') && w.length > 1) {
+      const t = matchTemplates(w.slice(1), templates)[0]
+      if (t) {
+        out.template = { id: t.id, name: t.name, title: t.title }
+        used.add(i)
         continue
       }
     }

@@ -20,16 +20,17 @@ import {
   Search,
   Sun,
   Trash2,
+  LayoutTemplate,
   type LucideIcon,
 } from 'lucide-react'
 import ProjectDialog from './ProjectDialog'
 import { QUICK_ADD_ID } from './QuickAdd'
 import { cn, Kbd } from './ui'
-import { api, type Task } from '../lib/api'
-import { useCreateTask, useProjects, useSearch } from '../lib/hooks'
+import { api, type ApplyTemplate, type Task } from '../lib/api'
+import { useApplyTemplate, useCreateTask, useProjects, useSearch, useTemplates } from '../lib/hooks'
 import { addDays, formatShortDate, parseKey, startOfWeek, toKey, todayKey } from '../lib/dates'
 import { closeOverlay, openOverlay, useOverlay } from '../lib/palette'
-import { parseQuickAdd } from '../lib/quickParse'
+import { parseQuickAdd, templateTitle } from '../lib/quickParse'
 import { fold, searchTerms } from '../lib/search'
 import { STATUS_DOT, STATUS_LABEL } from '../lib/tasks'
 import { useTheme } from '../lib/theme'
@@ -96,6 +97,24 @@ function Palette({ onNewProject }: { onNewProject: () => void }) {
   const { data: projects } = useProjects()
   const [theme, setTheme] = useTheme()
   const create = useCreateTask()
+  const apply = useApplyTemplate()
+  const { data: templates } = useTemplates()
+
+  /**
+   * Adds a task from a template to day (with what was typed instead of its fields) and opens it.
+   * The palette closes first, so this waits on the promise: mutate's own callbacks do not run
+   * once the component is gone. Errors are shown by the global mutation error toast.
+   */
+  const addFromTemplate = (id: number, day: string, input: Omit<ApplyTemplate, 'plan_date'> = {}) => {
+    closeOverlay()
+    apply.mutateAsync({ id, input: { plan_date: day, ...input } }).then(
+      (t) => {
+        toast({ message: `Şablondan eklendi: ${formatShortDate(parseKey(day)!)}` })
+        navigate(taskHref(t))
+      },
+      () => {},
+    )
+  }
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(q.trim()), 150)
@@ -131,6 +150,7 @@ function Palette({ onNewProject }: { onNewProject: () => void }) {
       page('notes', 'Notlar', '/notlar', NotebookPen),
       page('stats', 'İstatistikler', '/istatistik', BarChart3, 'grafik'),
       page('backups', 'Yedekler', '/yedek', DatabaseBackup, 'yedek geri yükle csv dışa aktar'),
+      page('templates', 'Şablonlar', '/sablonlar', LayoutTemplate, 'şablon hazır görev'),
       page('trash', 'Çöp kutusu', '/cop', Trash2, 'silinenler geri getir'),
       {
         id: 'new-task',
@@ -203,9 +223,20 @@ function Palette({ onNewProject }: { onNewProject: () => void }) {
             run: go(`/projeler/${p.id}`),
           }),
         ),
+      ...(templates ?? []).map(
+        (t): Item => ({
+          id: `template-${t.id}`,
+          group: 'Şablonlar',
+          label: t.name,
+          text: `${t.name} ${t.title} şablon`,
+          icon: LayoutTemplate,
+          hint: <span className="text-xs text-zinc-400">bugüne ekle</span>,
+          run: () => addFromTemplate(t.id, today),
+        }),
+      ),
     ]
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projects, theme, today])
+  }, [projects, templates, theme, today])
 
   const items: Item[] = useMemo(() => {
     const terms = searchTerms(q)
@@ -217,8 +248,8 @@ function Palette({ onNewProject }: { onNewProject: () => void }) {
     const out = commands.filter((c) => matches(c.text ?? String(c.label)))
 
     // A date on its own ("yarın", "15 ocak", "cuma") opens that day.
-    const parsed = parseQuickAdd(q, projects ?? [], parseKey(today)!)
-    if (parsed.date && !parsed.title.trim()) {
+    const parsed = parseQuickAdd(q, projects ?? [], parseKey(today)!, undefined, templates ?? [])
+    if (parsed.date && !parsed.title.trim() && !parsed.template) {
       out.unshift({
         id: 'date',
         group: 'Git',
@@ -260,7 +291,36 @@ function Palette({ onNewProject }: { onNewProject: () => void }) {
     }
 
     // The query as a new task, read like quick add ("Toplantı yarın 14:00 #proje").
-    if (parsed.title.trim()) {
+    if (parsed.template) {
+      const tpl = parsed.template
+      const day = parsed.date?.key ?? today
+      const extra = [
+        parsed.date ? parsed.date.label : 'bugün',
+        parsed.time,
+        parsed.estimate?.label,
+        parsed.project && `#${parsed.project.name}`,
+        parsed.priority && `!${parsed.priority.label}`,
+      ].filter(Boolean)
+      out.push({
+        id: 'add-template',
+        group: 'Ekle',
+        label: (
+          <span className="truncate">
+            Şablondan ekle: <b className="font-medium">{templateTitle(tpl, parsed.title)}</b>
+          </span>
+        ),
+        icon: LayoutTemplate,
+        hint: <span className="text-xs text-zinc-400">{extra.join(' · ')}</span>,
+        run: () =>
+          addFromTemplate(tpl.id, day, {
+            title: templateTitle(tpl, parsed.title),
+            ...(parsed.project && { project_id: parsed.project.id }),
+            ...(parsed.priority && { priority: parsed.priority.value }),
+            ...(parsed.time && { plan_time: parsed.time }),
+            ...(parsed.estimate && { estimate_minutes: parsed.estimate.minutes }),
+          }),
+      })
+    } else if (parsed.title.trim()) {
       const day = parsed.date?.key ?? today
       const extra = [
         parsed.date ? parsed.date.label : 'bugün',
@@ -281,23 +341,24 @@ function Palette({ onNewProject }: { onNewProject: () => void }) {
         hint: <span className="text-xs text-zinc-400">{extra.join(' · ')}</span>,
         run: () => {
           closeOverlay()
-          create.mutate(
-            {
+          // The palette is closed by now: wait on the promise (see addFromTemplate). Quick add
+          // mutations show their own errors.
+          create
+            .mutateAsync({
               title: parsed.title.trim(),
               plan_date: day,
               project_id: parsed.project?.id ?? null,
               priority: parsed.priority?.value,
               plan_time: parsed.time ?? null,
               estimate_minutes: parsed.estimate?.minutes ?? null,
-            },
-            {
-              onSuccess: (t) => {
+            })
+            .then(
+              (t) => {
                 toast({ message: `Görev eklendi: ${formatShortDate(parseKey(day)!)}` })
                 navigate(taskHref(t))
               },
-              onError: (e) => toast({ message: `Görev eklenemedi: ${e.message}` }),
-            },
-          )
+              (e: Error) => toast({ message: `Görev eklenemedi: ${e.message}` }),
+            )
         },
       })
     }
@@ -314,7 +375,7 @@ function Palette({ onNewProject }: { onNewProject: () => void }) {
     })
     return out
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, commands, found, projects, today])
+  }, [q, commands, found, projects, templates, today])
 
   useEffect(() => setActive(0), [q])
   const current = Math.min(active, items.length - 1)

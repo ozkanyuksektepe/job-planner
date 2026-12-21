@@ -180,3 +180,77 @@ func titlesWithDates(ts []Task) []string {
 	}
 	return out
 }
+
+func TestRepeatRules(t *testing.T) {
+	ctx := context.Background()
+	two, four, last, third := 2, 4, -1, 3
+	cases := []struct {
+		name  string
+		start string
+		rule  RepeatRule
+		want  []string // occurrences in [start, start+~2 months] (first few)
+	}{
+		{"every 3 days", "2027-01-04", RepeatRule{Freq: RepeatDaily, Interval: 3},
+			[]string{"2027-01-04", "2027-01-07", "2027-01-10", "2027-01-13"}},
+		{"Mon and Thu", "2027-01-04", RepeatRule{Freq: RepeatWeekly, Weekdays: []int{4, 1}},
+			[]string{"2027-01-04", "2027-01-07", "2027-01-11", "2027-01-14"}},
+		{"every 2 weeks Mon, Fri", "2027-01-04", RepeatRule{Freq: RepeatWeekly, Interval: two, Weekdays: []int{1, 5}},
+			[]string{"2027-01-04", "2027-01-08", "2027-01-18", "2027-01-22"}},
+		{"last Friday", "2027-01-29", RepeatRule{Freq: RepeatMonthly, MonthWeek: &last},
+			[]string{"2027-01-29", "2027-02-26", "2027-03-26", "2027-04-30"}},
+		{"3rd Tuesday every 2 months", "2027-01-19", RepeatRule{Freq: RepeatMonthly, Interval: two, MonthWeek: &third},
+			[]string{"2027-01-19", "2027-03-16", "2027-05-18"}},
+		{"every 4 months on the 31st", "2027-01-31", RepeatRule{Freq: RepeatMonthly, Interval: four},
+			[]string{"2027-01-31", "2027-05-31", "2027-09-30"}},
+		{"yearly", "2027-02-15", RepeatRule{Freq: RepeatMonthly, Interval: 12},
+			[]string{"2027-02-15", "2028-02-15"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := newTestStore(t)
+			task, err := s.CreateTask(ctx, NewTask{Title: c.name, PlanDate: &c.start})
+			if err != nil {
+				t.Fatal(err)
+			}
+			task, err = s.SetRepeatRule(ctx, task.ID, c.rule)
+			if err != nil {
+				t.Fatal(err)
+			}
+			end := parseDay(c.start).AddDate(1, 1, 0).Format(DateLayout)
+			if err := s.GenerateRecurring(ctx, c.start, end); err != nil {
+				t.Fatal(err)
+			}
+			got := datesOf(t, s, c.start, end, *task.RecurrenceID)
+			if len(got) < len(c.want) {
+				t.Fatalf("got %v, want prefix %v", got, c.want)
+			}
+			for i, w := range c.want {
+				if got[i] != w {
+					t.Fatalf("got %v, want prefix %v", got[:len(c.want)], c.want)
+				}
+			}
+		})
+	}
+
+	// The rule comes back on the task; bad rules are refused.
+	s := newTestStore(t)
+	day := "2027-01-04"
+	task, _ := s.CreateTask(ctx, NewTask{Title: "x", PlanDate: &day})
+	task, err := s.SetRepeatRule(ctx, task.ID, RepeatRule{Freq: RepeatWeekly, Interval: 2, Weekdays: []int{5, 1, 5}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *task.Repeat != RepeatWeekly || *task.RepeatInterval != 2 || len(task.RepeatWeekdays) != 2 || task.RepeatWeekdays[0] != 1 {
+		t.Fatalf("rule on task: %v %v %v", *task.Repeat, *task.RepeatInterval, task.RepeatWeekdays)
+	}
+	five := 5
+	for _, bad := range []RepeatRule{
+		{Freq: RepeatDaily, Interval: 100},
+		{Freq: RepeatWeekly, Weekdays: []int{8}},
+		{Freq: RepeatMonthly, MonthWeek: &five},
+	} {
+		if _, err := s.SetRepeatRule(ctx, task.ID, bad); err == nil {
+			t.Errorf("accepted %+v", bad)
+		}
+	}
+}

@@ -2,12 +2,15 @@ package store
 
 import (
 	"context"
-
+	"sort"
+	"strconv"
+	"strings"
 	"time"
 )
 
-// Repeat frequencies. Weekly repeats on the series' first weekday, monthly on its day of
-// the month (the month's last day when that month is shorter).
+// Repeat frequencies. Weekly repeats on the series' first weekday (or the rule's weekdays),
+// monthly on its day of the month (the month's last day when that month is shorter) or on
+// its weekday in a given week of the month. Every frequency but weekdays takes an interval.
 const (
 	RepeatDaily    = "daily"
 	RepeatWeekdays = "weekdays" // Monday to Friday
@@ -17,6 +20,89 @@ const (
 
 // MaxRepeatAhead caps how far ahead occurrences are created.
 const MaxRepeatAhead = 366
+
+// MaxRepeatInterval caps "every N …".
+const MaxRepeatInterval = 99
+
+// RepeatRule is how a series repeats. Freq "" means no repeat.
+type RepeatRule struct {
+	Freq     string `json:"repeat"`
+	Interval int    `json:"interval"` // every N days/weeks/months; 0 is taken as 1
+	Weekdays []int  `json:"weekdays"` // weekly: ISO weekdays (Mon=1 … Sun=7); empty = the first day's
+	// monthly: the first day's weekday in week 1–4 of the month, or -1 for the last one;
+	// nil = the first day's day of the month
+	MonthWeek *int `json:"month_week"`
+}
+
+// normalize checks the rule and drops what does not apply to its frequency.
+func (r *RepeatRule) normalize() error {
+	if r.Freq == "" {
+		*r = RepeatRule{}
+		return nil
+	}
+	if !validRepeat(r.Freq) {
+		return &ValidationError{"invalid repeat: " + r.Freq}
+	}
+	if r.Interval == 0 {
+		r.Interval = 1
+	}
+	if r.Interval < 1 || r.Interval > MaxRepeatInterval {
+		return &ValidationError{"interval must be 1–99"}
+	}
+	if r.Freq == RepeatWeekdays {
+		r.Interval = 1
+	}
+	if r.Freq != RepeatWeekly {
+		r.Weekdays = nil
+	}
+	if r.Freq != RepeatMonthly {
+		r.MonthWeek = nil
+	}
+	seen := map[int]bool{}
+	days := []int{}
+	for _, d := range r.Weekdays {
+		if d < 1 || d > 7 {
+			return &ValidationError{"weekdays are 1 (Monday) to 7 (Sunday)"}
+		}
+		if !seen[d] {
+			seen[d] = true
+			days = append(days, d)
+		}
+	}
+	sort.Ints(days)
+	r.Weekdays = days
+	if r.MonthWeek != nil {
+		if w := *r.MonthWeek; w != -1 && (w < 1 || w > 4) {
+			return &ValidationError{"month_week is 1–4 or -1 (last)"}
+		}
+	}
+	return nil
+}
+
+func formatWeekdays(days []int) string {
+	parts := make([]string, len(days))
+	for i, d := range days {
+		parts[i] = strconv.Itoa(d)
+	}
+	return strings.Join(parts, ",")
+}
+
+func parseWeekdays(s string) []int {
+	out := []int{}
+	for _, p := range strings.Split(s, ",") {
+		if n, err := strconv.Atoi(strings.TrimSpace(p)); err == nil {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func isoWeekday(d time.Time) int {
+	if d.Weekday() == time.Sunday {
+		return 7
+	}
+	return int(d.Weekday())
+}
 
 func validRepeat(freq string) bool {
 	switch freq {
@@ -38,25 +124,72 @@ type Recurrence struct {
 	Priority         int     `json:"priority"`
 	PlanTime         *string `json:"plan_time"`
 	Estimate         *int    `json:"estimate_minutes"`
+	Interval         int     `json:"interval"`
+	Weekdays         []int   `json:"weekdays"`
+	MonthWeek        *int    `json:"month_week"`
 }
 
-// occurs reports whether a series of freq that started on start has an occurrence on d.
-func occurs(freq string, start, d time.Time) bool {
-	switch freq {
+func (r Recurrence) rule() RepeatRule {
+	return RepeatRule{Freq: r.Freq, Interval: r.Interval, Weekdays: r.Weekdays, MonthWeek: r.MonthWeek}
+}
+
+// occurs reports whether a series with rule r that started on start has an occurrence on d
+// (d is not before start).
+func occurs(r RepeatRule, start, d time.Time) bool {
+	n := r.Interval
+	if n < 1 {
+		n = 1
+	}
+	switch r.Freq {
 	case RepeatDaily:
-		return true
+		return daysBetween(start, d)%n == 0
 	case RepeatWeekdays:
 		return d.Weekday() != time.Saturday && d.Weekday() != time.Sunday
 	case RepeatWeekly:
-		return d.Weekday() == start.Weekday()
+		// Weeks count from the Monday of the first week, so "every 2 weeks on Mon and Thu" works.
+		weeks := daysBetween(mondayOf(start), mondayOf(d)) / 7
+		if weeks%n != 0 {
+			return false
+		}
+		if len(r.Weekdays) == 0 {
+			return d.Weekday() == start.Weekday()
+		}
+		for _, w := range r.Weekdays {
+			if isoWeekday(d) == w {
+				return true
+			}
+		}
+		return false
 	case RepeatMonthly:
+		months := (d.Year()-start.Year())*12 + int(d.Month()-start.Month())
+		if months%n != 0 {
+			return false
+		}
+		last := time.Date(d.Year(), d.Month()+1, 0, 0, 0, 0, 0, time.UTC).Day()
+		if r.MonthWeek != nil {
+			if d.Weekday() != start.Weekday() {
+				return false
+			}
+			if *r.MonthWeek == -1 {
+				return d.Day()+7 > last
+			}
+			return (d.Day()-1)/7+1 == *r.MonthWeek
+		}
 		day := start.Day()
-		if last := time.Date(d.Year(), d.Month()+1, 0, 0, 0, 0, 0, time.UTC).Day(); day > last {
+		if day > last {
 			day = last
 		}
 		return d.Day() == day
 	}
 	return false
+}
+
+func daysBetween(a, b time.Time) int {
+	return int(b.Sub(a).Hours()/24 + 0.5)
+}
+
+func mondayOf(d time.Time) time.Time {
+	return d.AddDate(0, 0, -(isoWeekday(d) - 1))
 }
 
 func parseDay(s string) time.Time {
@@ -70,9 +203,16 @@ func parseDay(s string) time.Time {
 // this task that were not started yet (draft or approved) are removed. New occurrences are
 // created by GenerateRecurring.
 func (s *Store) SetRepeat(ctx context.Context, id int64, freq string) (Task, error) {
-	if freq != "" && !validRepeat(freq) {
-		return Task{}, &ValidationError{"invalid repeat: " + freq}
+	return s.SetRepeatRule(ctx, id, RepeatRule{Freq: freq})
+}
+
+// SetRepeatRule is SetRepeat with a full rule (interval, weekdays, week of the month).
+func (s *Store) SetRepeatRule(ctx context.Context, id int64, rule RepeatRule) (Task, error) {
+	if err := rule.normalize(); err != nil {
+		return Task{}, err
 	}
+	freq := rule.Freq
+	wd := formatWeekdays(rule.Weekdays)
 	t, err := s.GetTask(ctx, id)
 	if err != nil {
 		return Task{}, err
@@ -105,18 +245,22 @@ func (s *Store) SetRepeat(ctx context.Context, id int64, freq string) (Task, err
 			return Task{}, err
 		}
 	case freq != "" && t.RecurrenceID != nil:
-		if _, err := tx.ExecContext(ctx, `UPDATE recurrences SET freq = ?, start_date = ?, generated_through = ?,
+		if _, err := tx.ExecContext(ctx, `UPDATE recurrences SET freq = ?, interval = ?, weekdays = ?, month_week = ?,
+			start_date = ?, generated_through = ?,
 			project_id = ?, title = ?, description = ?, priority = ?, plan_time = ?, estimate_minutes = ?,
 			updated_at = ? WHERE id = ?`,
-			freq, *t.PlanDate, *t.PlanDate, t.ProjectID, t.Title, t.Description, t.Priority, t.PlanTime, t.Estimate, now,
+			freq, rule.Interval, wd, rule.MonthWeek,
+			*t.PlanDate, *t.PlanDate, t.ProjectID, t.Title, t.Description, t.Priority, t.PlanTime, t.Estimate, now,
 			*t.RecurrenceID); err != nil {
 			return Task{}, err
 		}
 	case freq != "":
-		res, err := tx.ExecContext(ctx, `INSERT INTO recurrences (freq, start_date, generated_through,
+		res, err := tx.ExecContext(ctx, `INSERT INTO recurrences (freq, interval, weekdays, month_week,
+			start_date, generated_through,
 			project_id, title, description, priority, plan_time, estimate_minutes, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			freq, *t.PlanDate, *t.PlanDate, t.ProjectID, t.Title, t.Description, t.Priority, t.PlanTime, t.Estimate,
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			freq, rule.Interval, wd, rule.MonthWeek,
+			*t.PlanDate, *t.PlanDate, t.ProjectID, t.Title, t.Description, t.Priority, t.PlanTime, t.Estimate,
 			now, now)
 		if err != nil {
 			return Task{}, err
@@ -189,7 +333,7 @@ func (s *Store) GenerateRecurring(ctx context.Context, today, through string) er
 			d = t
 		}
 		for ; !d.After(end); d = d.AddDate(0, 0, 1) {
-			if !occurs(r.Freq, start, d) {
+			if !occurs(r.rule(), start, d) {
 				continue
 			}
 			day := d.Format(DateLayout)
@@ -213,12 +357,14 @@ func (s *Store) GenerateRecurring(ctx context.Context, today, through string) er
 }
 
 const recurrenceColumns = `id, freq, start_date, generated_through, project_id, title, description,
-	priority, plan_time, estimate_minutes`
+	priority, plan_time, estimate_minutes, interval, weekdays, month_week`
 
 func scanRecurrence(row interface{ Scan(...any) error }) (Recurrence, error) {
 	var r Recurrence
+	var wd string
 	err := row.Scan(&r.ID, &r.Freq, &r.StartDate, &r.GeneratedThrough, &r.ProjectID, &r.Title,
-		&r.Description, &r.Priority, &r.PlanTime, &r.Estimate)
+		&r.Description, &r.Priority, &r.PlanTime, &r.Estimate, &r.Interval, &wd, &r.MonthWeek)
+	r.Weekdays = parseWeekdays(wd)
 	return r, err
 }
 

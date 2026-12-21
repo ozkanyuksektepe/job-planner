@@ -38,14 +38,18 @@ type Task struct {
 	SortOrder   int     `json:"sort_order"`
 	// How many times the task, while open, was moved to a later day or out of its day.
 	PostponeCount int     `json:"postpone_count"`
-	ApprovedAt  *string `json:"approved_at"`
-	CompletedAt *string `json:"completed_at"`
-	CreatedAt   string  `json:"created_at"`
-	UpdatedAt   string  `json:"updated_at"`
+	ApprovedAt    *string `json:"approved_at"`
+	CompletedAt   *string `json:"completed_at"`
+	CreatedAt     string  `json:"created_at"`
+	UpdatedAt     string  `json:"updated_at"`
 	// Set when the task belongs to a repeating series: its rule and the series' first day.
 	RecurrenceID *int64  `json:"recurrence_id"`
 	Repeat       *string `json:"repeat"`
 	RepeatStart  *string `json:"repeat_start"`
+	// The rest of the rule (see RepeatRule); empty when the task does not repeat.
+	RepeatInterval  *int  `json:"repeat_interval"`
+	RepeatWeekdays  []int `json:"repeat_weekdays"`
+	RepeatMonthWeek *int  `json:"repeat_month_week"`
 	// Checklist progress.
 	SubtasksDone  int `json:"subtasks_done"`
 	SubtasksTotal int `json:"subtasks_total"`
@@ -87,14 +91,23 @@ const taskColumns = `id, project_id, title, description, status, priority, plan_
 	plan_time, estimate_minutes, sort_order, postpone_count, approved_at, completed_at, created_at, updated_at, recurrence_id,
 	(SELECT freq FROM recurrences r WHERE r.id = tasks.recurrence_id),
 	(SELECT start_date FROM recurrences r WHERE r.id = tasks.recurrence_id),
+	(SELECT interval FROM recurrences r WHERE r.id = tasks.recurrence_id),
+	(SELECT weekdays FROM recurrences r WHERE r.id = tasks.recurrence_id),
+	(SELECT month_week FROM recurrences r WHERE r.id = tasks.recurrence_id),
 	(SELECT COUNT(*) FROM subtasks s WHERE s.task_id = tasks.id AND s.done),
 	(SELECT COUNT(*) FROM subtasks s WHERE s.task_id = tasks.id)`
 
 func scanTask(row interface{ Scan(...any) error }) (Task, error) {
 	var t Task
+	var wd *string
 	err := row.Scan(&t.ID, &t.ProjectID, &t.Title, &t.Description, &t.Status, &t.Priority, &t.PlanDate,
 		&t.PlanTime, &t.Estimate, &t.SortOrder, &t.PostponeCount, &t.ApprovedAt, &t.CompletedAt, &t.CreatedAt, &t.UpdatedAt,
-		&t.RecurrenceID, &t.Repeat, &t.RepeatStart, &t.SubtasksDone, &t.SubtasksTotal)
+		&t.RecurrenceID, &t.Repeat, &t.RepeatStart, &t.RepeatInterval, &wd, &t.RepeatMonthWeek,
+		&t.SubtasksDone, &t.SubtasksTotal)
+	t.RepeatWeekdays = []int{}
+	if wd != nil {
+		t.RepeatWeekdays = parseWeekdays(*wd)
+	}
 	return t, err
 }
 

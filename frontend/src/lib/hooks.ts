@@ -6,7 +6,9 @@ import {
   type NewTask,
   type Project,
   type ProjectPatch,
-  type Repeat,
+  type RepeatRule,
+  type TemplateInput,
+  type ApplyTemplate,
   type SearchResult,
   type Subtask,
   type Task,
@@ -38,6 +40,7 @@ export const qk = {
   review: (from: string, to: string) => ['review', from, to] as const,
   reviewAll: ['review'] as const,
   subtasks: (taskId: number) => ['subtasks', taskId] as const,
+  templates: ['templates'] as const,
 }
 
 /** Whether a task belongs in a list loaded with filter f. */
@@ -163,6 +166,63 @@ function useInvalidateAll() {
       qc.invalidateQueries({ queryKey: qk.trash }),
       qc.invalidateQueries({ queryKey: qk.reviewAll }),
     ])
+}
+
+// ---- templates ----
+
+export function useTemplates() {
+  return useQuery({ queryKey: qk.templates, queryFn: api.templates })
+}
+
+export function useSaveTemplate() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, input }: { id?: number; input: TemplateInput }) =>
+      id ? api.updateTemplate(id, input) : api.createTemplate(input),
+    meta: SHOWS_OWN_ERROR,
+    onSettled: () => qc.invalidateQueries({ queryKey: qk.templates }),
+  })
+}
+
+export function useDeleteTemplate() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => api.deleteTemplate(id),
+    onSettled: () => qc.invalidateQueries({ queryKey: qk.templates }),
+  })
+}
+
+/**
+ * Saves a task as a template: its fields as the editor shows them (text typed a moment ago
+ * may not be saved yet) and its checklist titles.
+ */
+export function useTemplateFromTask() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ task, title, description }: { task: Task; title: string; description: string }) => {
+      const subs = await api.subtasks(task.id)
+      return api.createTemplate({
+        name: title,
+        title,
+        description,
+        project_id: task.project_id,
+        priority: task.priority,
+        plan_time: task.plan_time,
+        estimate_minutes: task.estimate_minutes,
+        subtasks: subs.map((s) => s.title),
+      })
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: qk.templates }),
+  })
+}
+
+/** Adds a task from a template (with its checklist). */
+export function useApplyTemplate() {
+  const invalidate = useInvalidateAll()
+  return useMutation({
+    mutationFn: ({ id, input }: { id: number; input: ApplyTemplate }) => api.applyTemplate(id, input),
+    onSettled: invalidate,
+  })
 }
 
 // ---- trash ----
@@ -311,7 +371,7 @@ export function useSubtaskActions(taskId: number) {
 export function useSetRepeat() {
   const invalidate = useInvalidateAll()
   return useMutation({
-    mutationFn: ({ id, repeat }: { id: number; repeat: Repeat | null }) => api.setRepeat(id, repeat),
+    mutationFn: ({ id, rule }: { id: number; rule: RepeatRule | null }) => api.setRepeat(id, rule),
     meta: SHOWS_OWN_ERROR,
     onSettled: invalidate,
   })

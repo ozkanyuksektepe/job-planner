@@ -36,6 +36,13 @@ func (a *API) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH /api/subtasks/{id}", a.updateSubtask)
 	mux.HandleFunc("DELETE /api/subtasks/{id}", a.deleteSubtask)
 
+	mux.HandleFunc("GET /api/templates", a.listTemplates)
+	mux.HandleFunc("POST /api/templates", a.createTemplate)
+	mux.HandleFunc("PUT /api/templates/{id}", a.updateTemplate)
+	mux.HandleFunc("DELETE /api/templates/{id}", a.deleteTemplate)
+	mux.HandleFunc("POST /api/templates/{id}/apply", a.applyTemplate)
+	mux.HandleFunc("POST /api/tasks/{id}/template", a.templateFromTask)
+
 	mux.HandleFunc("GET /api/trash", a.listTrash)
 	mux.HandleFunc("DELETE /api/trash", a.emptyTrash)
 	mux.HandleFunc("POST /api/trash/{id}/restore", a.restoreTrash)

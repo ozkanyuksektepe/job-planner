@@ -5,6 +5,7 @@ import {
   CalendarOff,
   ChartColumn,
   ClipboardCheck,
+  LayoutTemplate,
   DatabaseBackup,
   Inbox,
   LayoutGrid,
@@ -28,7 +29,7 @@ import Logo from './Logo'
 import ThemeToggle from './ThemeToggle'
 
 /** Which sidebar entry is current: a section, or a project id. */
-export type NavActive = 'day' | 'later' | 'approval' | 'projects' | 'notes' | 'search' | 'stats' | 'backup' | 'trash' | 'review' | number
+export type NavActive = 'day' | 'later' | 'approval' | 'projects' | 'notes' | 'search' | 'stats' | 'backup' | 'trash' | 'review' | 'templates' | number
 
 type Props = {
   active: NavActive
@@ -236,6 +237,9 @@ function Sidebar({
           </NavItem>
           <NavItem collapsed={c} to="/notlar" icon={NotebookPen} active={active === 'notes'}>
             Notlar
+          </NavItem>
+          <NavItem collapsed={c} to="/sablonlar" icon={LayoutTemplate} active={active === 'templates'}>
+            Şablonlar
           </NavItem>
           <NavItem collapsed={c} to="/haftalik" icon={ClipboardCheck} active={active === 'review'}>
             Haftalık değerlendirme

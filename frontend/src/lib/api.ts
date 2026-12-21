@@ -37,6 +37,10 @@ export type Task = {
   repeat: Repeat | null
   /** The series' first day: its weekday / day of month is what repeats. */
   repeat_start: string | null
+  /** The rest of the series' rule (see RepeatRule). */
+  repeat_interval: number | null
+  repeat_weekdays: number[]
+  repeat_month_week: number | null
   /** Checklist progress. */
   subtasks_done: number
   subtasks_total: number
@@ -56,6 +60,39 @@ export type Subtask = {
 }
 
 export type Repeat = 'daily' | 'weekdays' | 'weekly' | 'monthly'
+
+/**
+ * How a series repeats: every `interval` days / weeks / months (monthly with 12 = yearly).
+ * Weekly: on ISO `weekdays` (Mon=1 … Sun=7; empty = the first day's weekday).
+ * Monthly: on the first day's weekday in week `month_week` (1–4, -1 = last) of the month,
+ * or, when null, on the first day's day of the month.
+ */
+export type RepeatRule = { repeat: Repeat; interval: number; weekdays: number[]; month_week: number | null }
+
+export type Template = {
+  id: number
+  name: string
+  title: string
+  description: string
+  project_id: number | null
+  priority: number
+  plan_time: string | null
+  estimate_minutes: number | null
+  subtasks: string[]
+  created_at: string
+  updated_at: string
+}
+
+export type TemplateInput = Omit<Template, 'id' | 'created_at' | 'updated_at'>
+
+export type ApplyTemplate = {
+  plan_date: string | null
+  title?: string
+  project_id?: number | null
+  priority?: number
+  plan_time?: string | null
+  estimate_minutes?: number | null
+}
 
 export type NewTask = {
   title: string
@@ -192,8 +229,19 @@ export const api = {
   updateSubtask: (id: number, patch: { title?: string; done?: boolean }) =>
     request<Subtask>(`/api/subtasks/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   deleteSubtask: (id: number) => request<void>(`/api/subtasks/${id}`, { method: 'DELETE' }),
-  setRepeat: (id: number, repeat: Repeat | null) =>
-    request<Task>(`/api/tasks/${id}/repeat`, { method: 'PUT', body: JSON.stringify({ repeat }) }),
+  setRepeat: (id: number, rule: RepeatRule | null) =>
+    request<Task>(`/api/tasks/${id}/repeat`, { method: 'PUT', body: JSON.stringify(rule ?? { repeat: null }) }),
+
+  templates: () => request<Template[]>('/api/templates'),
+  createTemplate: (t: TemplateInput) =>
+    request<Template>('/api/templates', { method: 'POST', body: JSON.stringify(t) }),
+  updateTemplate: (id: number, t: TemplateInput) =>
+    request<Template>(`/api/templates/${id}`, { method: 'PUT', body: JSON.stringify(t) }),
+  deleteTemplate: (id: number) => request<void>(`/api/templates/${id}`, { method: 'DELETE' }),
+  applyTemplate: (id: number, a: ApplyTemplate) =>
+    request<Task>(`/api/templates/${id}/apply`, { method: 'POST', body: JSON.stringify(a) }),
+  templateFromTask: (taskId: number, name = '') =>
+    request<Template>(`/api/tasks/${taskId}/template`, { method: 'POST', body: JSON.stringify({ name }) }),
   reorderTasks: (date: string, ids: number[]) =>
     request<void>('/api/tasks/order', { method: 'PUT', body: JSON.stringify({ date, ids }) }),
 
