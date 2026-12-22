@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ChevronRight, FolderKanban, Plus } from 'lucide-react'
+import { ChevronRight, FolderKanban, NotebookText, Plus } from 'lucide-react'
 import DueBadge from '../components/DueBadge'
 import Layout from '../components/Layout'
 import ProjectDialog from '../components/ProjectDialog'
-import { Button, cn, EmptyState, Page, PageHeader, ProgressBar, Spinner } from '../components/ui'
+import { Button, buttonClass, cn, EmptyState, Page, PageHeader, ProgressBar, Spinner } from '../components/ui'
 import { useProjects } from '../lib/hooks'
 import type { Project } from '../lib/api'
 
@@ -24,9 +24,15 @@ export default function ProjectsPage() {
           title="Projeler"
           description="Her projenin görevlerini ve ilerlemesini buradan takip edin."
           actions={
-            <Button variant="primary" icon={Plus} onClick={() => setCreating(true)}>
-              Yeni proje
-            </Button>
+            <>
+              <Link to="/notlar" className={buttonClass('secondary', 'md')}>
+                <NotebookText className="size-4" />
+                Notlara git
+              </Link>
+              <Button variant="primary" icon={Plus} onClick={() => setCreating(true)}>
+                Yeni proje
+              </Button>
+            </>
           }
         />
 

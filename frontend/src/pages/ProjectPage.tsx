@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Archive, ArchiveRestore, ChevronRight, FolderSearch, ListTodo, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, ChevronRight, FolderSearch, ListTodo, NotebookText, Pencil, Plus, Trash2 } from 'lucide-react'
 import DueBadge from '../components/DueBadge'
 import Layout from '../components/Layout'
 import { ConfirmModal } from '../components/Modal'
@@ -11,7 +11,7 @@ import { SelectionProvider } from '../components/Selection'
 import { TaskCursorProvider } from '../components/TaskCursor'
 import TaskSection from '../components/TaskSection'
 import { Button, buttonClass, Columns, EmptyState, IconButton, Page, PageHeader, Spinner } from '../components/ui'
-import { useDeleteProject, useProject, useTasks, useUpdateProject } from '../lib/hooks'
+import { useDeleteProject, useMemos, useProject, useTasks, useUpdateProject } from '../lib/hooks'
 import { isClosed } from '../lib/tasks'
 import { toast } from '../lib/toast'
 
@@ -19,6 +19,8 @@ export default function ProjectPage() {
   const id = Number(useParams().id)
   const { data: project, isPending } = useProject(id)
   const { data: tasks } = useTasks({ project_id: id })
+  const { data: memos } = useMemos()
+  const noteCount = memos?.filter((m) => m.project_id === id).length ?? 0
   const update = useUpdateProject()
   const del = useDeleteProject()
   const navigate = useNavigate()
@@ -107,6 +109,11 @@ export default function ProjectPage() {
           }
           actions={
             <>
+              <Link to={`/notlar/liste?proje=${project.id}`} className={buttonClass('secondary', 'md')}>
+                <NotebookText className="size-4" />
+                Notlar
+                {noteCount > 0 && <span className="text-zinc-400 tabular-nums">{noteCount}</span>}
+              </Link>
               <Button icon={Pencil} onClick={() => setEditing(true)}>
                 Düzenle
               </Button>
