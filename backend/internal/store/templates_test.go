@@ -52,14 +52,14 @@ func TestTemplates(t *testing.T) {
 	if len(list) != 2 || list[0].Name != "ACME" {
 		t.Fatalf("list: %+v", list)
 	}
-	if err := s.DeleteTemplate(ctx, upd.ID); err != nil {
+	if _, err := s.DeleteTemplate(ctx, upd.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.ApplyTemplate(ctx, upd.ID, ApplyInput{}); err != ErrNotFound {
 		t.Fatalf("apply deleted: %v", err)
 	}
 	// A deleted project leaves the template without one.
-	if err := s.DeleteProject(ctx, p.ID); err != nil {
+	if _, err := s.DeleteProject(ctx, p.ID); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := s.GetTemplate(ctx, tpl.ID); got.ProjectID != nil {

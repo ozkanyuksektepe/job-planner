@@ -27,8 +27,10 @@ func scanMemo(row interface{ Scan(...any) error }) (Memo, error) {
 }
 
 // ListMemos returns all memos, newest first.
-func (s *Store) ListMemos(ctx context.Context) ([]Memo, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+memoColumns+` FROM memos ORDER BY date DESC, id DESC`)
+func (s *Store) ListMemos(ctx context.Context) ([]Memo, error) { return listMemos(ctx, s.db) }
+
+func listMemos(ctx context.Context, q querier) ([]Memo, error) {
+	rows, err := q.QueryContext(ctx, `SELECT `+memoColumns+` FROM memos ORDER BY date DESC, id DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -44,8 +46,8 @@ func (s *Store) ListMemos(ctx context.Context) ([]Memo, error) {
 	return out, rows.Err()
 }
 
-func (s *Store) getMemo(ctx context.Context, id int64) (Memo, error) {
-	m, err := scanMemo(s.db.QueryRowContext(ctx, `SELECT `+memoColumns+` FROM memos WHERE id = ?`, id))
+func getMemo(ctx context.Context, q querier, id int64) (Memo, error) {
+	m, err := scanMemo(q.QueryRowContext(ctx, `SELECT `+memoColumns+` FROM memos WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Memo{}, ErrNotFound
 	}
@@ -70,12 +72,12 @@ func (s *Store) CreateMemo(ctx context.Context, date string, projectID, topicID 
 	if err != nil {
 		return Memo{}, err
 	}
-	return s.getMemo(ctx, id)
+	return getMemo(ctx, s.db, id)
 }
 
 // UpdateMemo replaces the text, project and topic; the date stays the day it was written.
 func (s *Store) UpdateMemo(ctx context.Context, id int64, projectID, topicID *int64, body string) (Memo, error) {
-	if _, err := s.getMemo(ctx, id); err != nil {
+	if _, err := getMemo(ctx, s.db, id); err != nil {
 		return Memo{}, err
 	}
 	if err := s.validateMemo(ctx, projectID, topicID, body); err != nil {
@@ -86,25 +88,21 @@ func (s *Store) UpdateMemo(ctx context.Context, id int64, projectID, topicID *in
 		projectID, topicID, body, nowUTC(), id); err != nil {
 		return Memo{}, err
 	}
-	return s.getMemo(ctx, id)
+	return getMemo(ctx, s.db, id)
 }
 
-func (s *Store) DeleteMemo(ctx context.Context, id int64) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM memos WHERE id = ?`, id)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
+// DeleteMemo moves a note to the trash and returns the trash item's id.
+func (s *Store) DeleteMemo(ctx context.Context, id int64) (int64, error) {
+	return s.trashRow(ctx, TrashMemo, "memos", id, func(ctx context.Context, q querier) (any, error) {
+		return getMemo(ctx, q, id)
+	})
 }
 
 func (s *Store) validateMemo(ctx context.Context, projectID, topicID *int64, body string) error {
 	if strings.TrimSpace(body) == "" {
 		return &ValidationError{"note is empty"}
 	}
-	if len(body) > maxDescLength*5 {
+	if len(body) > maxNoteLength {
 		return &ValidationError{"note is too long"}
 	}
 	if projectID != nil {

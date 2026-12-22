@@ -150,16 +150,59 @@ func (s *Store) UpdateProject(ctx context.Context, id int64, patch ProjectPatch)
 	return s.GetProject(ctx, id)
 }
 
-// DeleteProject removes the project; its tasks are kept without a project (ON DELETE SET NULL).
-func (s *Store) DeleteProject(ctx context.Context, id int64) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM projects WHERE id = ?`, id)
+// DeleteProject moves the project, with its topics, to the trash and returns the trash item's
+// id. Its tasks and notes are kept without a project (ON DELETE SET NULL).
+func (s *Store) DeleteProject(ctx context.Context, id int64) (int64, error) {
+	return s.trashRow(ctx, TrashProject, "projects", id, func(ctx context.Context, q querier) (any, error) {
+		p, err := getProject(ctx, q, id)
+		if err != nil {
+			return nil, err
+		}
+		d := DeletedProject{Project: p, Topics: []Topic{}, Memos: []DeletedLink{}}
+		topics, err := listTopics(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range topics {
+			if t.ProjectID == id {
+				d.Topics = append(d.Topics, t)
+			}
+		}
+		memos, err := listMemos(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range memos {
+			if m.ProjectID != nil && *m.ProjectID == id {
+				d.Memos = append(d.Memos, DeletedLink{m.ID, m.TopicID})
+			}
+		}
+		if d.Tasks, err = idsOfProject(ctx, q, "tasks", id); err != nil {
+			return nil, err
+		}
+		if d.Recurrences, err = idsOfProject(ctx, q, "recurrences", id); err != nil {
+			return nil, err
+		}
+		d.Templates, err = idsOfProject(ctx, q, "templates", id)
+		return d, err
+	})
+}
+
+func idsOfProject(ctx context.Context, q querier, table string, projectID int64) ([]int64, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id FROM `+table+` WHERE project_id = ? ORDER BY id`, projectID)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
+	defer rows.Close()
+	out := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
 	}
-	return nil
+	return out, rows.Err()
 }
 
 func projectExists(ctx context.Context, q querier, id int64) (bool, error) {

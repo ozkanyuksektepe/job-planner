@@ -55,9 +55,10 @@ func (a *API) deleteMemo(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := a.store.DeleteMemo(r.Context(), id); err != nil {
+	trashID, err := a.store.DeleteMemo(r.Context(), id)
+	if err != nil {
 		handleErr(w, err)
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	writeJSON(w, http.StatusOK, map[string]int64{"trash_id": trashID})
 }

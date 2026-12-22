@@ -56,11 +56,12 @@ func (a *API) deleteTemplate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := a.store.DeleteTemplate(r.Context(), id); err != nil {
+	trashID, err := a.store.DeleteTemplate(r.Context(), id)
+	if err != nil {
 		handleErr(w, err)
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	writeJSON(w, http.StatusOK, map[string]int64{"trash_id": trashID})
 }
 
 // applyTemplate: POST /api/templates/{id}/apply {plan_date (null: undated), title?,

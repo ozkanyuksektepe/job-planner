@@ -52,16 +52,16 @@ func TestTopics(t *testing.T) {
 	if err := s.DeleteTopic(ctx, a.ID); err != nil {
 		t.Fatal(err)
 	}
-	if m, err = s.getMemo(ctx, m.ID); err != nil || m.TopicID != nil || m.ProjectID == nil {
+	if m, err = getMemo(ctx, s.db, m.ID); err != nil || m.TopicID != nil || m.ProjectID == nil {
 		t.Fatalf("after topic delete: %+v %v", m, err)
 	}
 	if m, err = s.UpdateMemo(ctx, m.ID, &p.ID, &b.ID, "bir"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.DeleteProject(ctx, p.ID); err != nil {
+	if _, err := s.DeleteProject(ctx, p.ID); err != nil {
 		t.Fatal(err)
 	}
-	if m, err = s.getMemo(ctx, m.ID); err != nil || m.TopicID != nil || m.ProjectID != nil {
+	if m, err = getMemo(ctx, s.db, m.ID); err != nil || m.TopicID != nil || m.ProjectID != nil {
 		t.Fatalf("after project delete: %+v %v", m, err)
 	}
 }

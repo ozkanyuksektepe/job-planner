@@ -107,7 +107,7 @@ func TestRuleChangeKeepsStartedAndTrashesEdited(t *testing.T) {
 	if len(ids) != 2 || ids[noted.ID] == 0 || ids[listed.ID] == 0 {
 		t.Fatalf("trash: %+v", trash)
 	}
-	if got, err := s.RestoreTrash(ctx, ids[noted.ID]); err != nil || got.Description != "önemli" {
+	if got, err := s.RestoreTrash(ctx, ids[noted.ID]); err != nil || got.Task.Description != "önemli" {
 		t.Fatalf("restore: %+v %v", got, err)
 	}
 }

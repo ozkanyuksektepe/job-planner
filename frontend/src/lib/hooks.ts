@@ -15,6 +15,7 @@ import { type MemoInput, type Topic,
   type Task,
   type TaskFilter,
   type TaskPatch,
+  type Trashed,
   type TrashList,
 } from './api'
 import { isClosed } from './tasks'
@@ -152,6 +153,7 @@ export function useSaveNote(date: string) {
     onSettled: () =>
       Promise.all([
         qc.invalidateQueries({ queryKey: qk.notesList }),
+        qc.invalidateQueries({ queryKey: qk.trash }), // an emptied note goes there
         qc.invalidateQueries({ queryKey: qk.calendarAll }),
         qc.invalidateQueries({ queryKey: qk.searchAll }),
       ]),
@@ -210,10 +212,7 @@ export function useDeleteTopic() {
   return useMutation({ mutationFn: (id: number) => api.deleteTopic(id), onSettled: invalidate })
 }
 
-export function useDeleteMemo() {
-  const invalidate = useInvalidateMemos()
-  return useMutation({ mutationFn: (id: number) => api.deleteMemo(id), onSettled: invalidate })
-}
+export const useDeleteMemo = () => useDeleteToTrash(api.deleteMemo)
 
 // ---- task mutations ----
 
@@ -279,13 +278,7 @@ export function useSaveTemplate() {
   })
 }
 
-export function useDeleteTemplate() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (id: number) => api.deleteTemplate(id),
-    onSettled: () => qc.invalidateQueries({ queryKey: qk.templates }),
-  })
-}
+export const useDeleteTemplate = () => useDeleteToTrash(api.deleteTemplate)
 
 /**
  * Saves a task as a template: its fields as the editor shows them (text typed a moment ago
@@ -325,10 +318,45 @@ export function useApplyTemplate() {
 
 export const useTrash = () => useQuery({ queryKey: qk.trash, queryFn: api.trash })
 
-/** Puts a deleted task back where it was. */
-export function useRestoreTrash() {
+/** Restores a trash item, then refreshes everything it may show up in. */
+function useRestore() {
+  const qc = useQueryClient()
   const invalidate = useInvalidateAll()
-  return useMutation({ mutationFn: api.restoreTrash, onSettled: invalidate })
+  return async (id: number) => {
+    const item = await api.restoreTrash(id)
+    // The note box starts from what is cached: it must not start from the text before the restore.
+    if (item.kind === 'day_note') qc.removeQueries({ queryKey: qk.note(item.day_note.date) })
+    void invalidate()
+    void qc.invalidateQueries({ queryKey: qk.templates })
+    void qc.invalidateQueries({ queryKey: qk.notesList })
+    return item
+  }
+}
+
+/** Puts something deleted back where it was. */
+export const useRestoreTrash = () => useMutation({ mutationFn: useRestore() })
+
+/**
+ * Deletes a note, project or template, which moves it to the trash; the toast offers to undo
+ * that. The toast is shown from here because what was deleted usually leaves the page, and with
+ * it the callbacks of its own mutate().
+ */
+function useDeleteToTrash(del: (id: number) => Promise<Trashed>) {
+  const qc = useQueryClient()
+  const invalidate = useInvalidateAll()
+  const restore = useRestore()
+  return useMutation({
+    mutationFn: ({ id }: { id: number; message: string }) => del(id),
+    onSuccess: ({ trash_id }, { message }) => {
+      toast({
+        message,
+        undo: () => {
+          restore(trash_id).catch((e: Error) => toast({ message: `Geri getirilemedi: ${e.message}` }))
+        },
+      })
+    },
+    onSettled: () => Promise.all([invalidate(), qc.invalidateQueries({ queryKey: qk.templates })]),
+  })
 }
 
 /** Removes trash items for good: one id, or every item when id is null. */
@@ -617,14 +645,8 @@ export function useUpdateProject() {
   })
 }
 
-/** Deleting a project keeps its tasks; they just lose the project. */
-export function useDeleteProject() {
-  const invalidate = useInvalidateAll()
-  return useMutation({
-    mutationFn: (id: number) => api.deleteProject(id),
-    onSettled: invalidate,
-  })
-}
+/** Deleting a project keeps its tasks and notes; they just lose the project. */
+export const useDeleteProject = () => useDeleteToTrash(api.deleteProject)
 
 // ---- backups ----
 
@@ -660,7 +682,11 @@ export function useRestoreBackup() {
   const mutation = useMutation({
     mutationFn: api.restoreBackup,
     meta: SHOWS_OWN_ERROR,
-    onSettled: () => qc.invalidateQueries(),
+    onSettled: () => {
+      // Pages not open now must not start from (and save over) notes as they were before.
+      qc.removeQueries({ queryKey: qk.notesAll, type: 'inactive' })
+      return qc.invalidateQueries()
+    },
   })
   return mutation
 }

@@ -36,14 +36,14 @@ func TestMemos(t *testing.T) {
 		t.Fatalf("search: %+v %v", res.Memos, err)
 	}
 
-	if err := s.DeleteProject(ctx, p.ID); err != nil {
+	if _, err := s.DeleteProject(ctx, p.ID); err != nil {
 		t.Fatal(err)
 	}
 	m, err = s.UpdateMemo(ctx, m.ID, nil, nil, "yeni")
 	if err != nil || m.Body != "yeni" || m.ProjectID != nil || m.Date != "2026-03-05" {
 		t.Fatalf("update: %+v %v", m, err)
 	}
-	if err := s.DeleteMemo(ctx, m.ID); err != nil {
+	if _, err := s.DeleteMemo(ctx, m.ID); err != nil {
 		t.Fatal(err)
 	}
 	if list, err := s.ListMemos(ctx); err != nil || len(list) != 1 {

@@ -72,8 +72,8 @@ func TestTags(t *testing.T) {
 	}
 	items, _ := s.ListTrash(ctx)
 	back, err := s.RestoreTrash(ctx, items[0].ID)
-	if err != nil || len(back.Tags) != 2 {
-		t.Fatalf("restored tags: %v %v", back.Tags, err)
+	if err != nil || len(back.Task.Tags) != 2 {
+		t.Fatalf("restored tags: %v %v", back.Task.Tags, err)
 	}
 
 	// Repeating series and templates carry them.

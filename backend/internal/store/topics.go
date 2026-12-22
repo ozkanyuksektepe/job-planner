@@ -18,8 +18,10 @@ type Topic struct {
 const maxTopicName = 120
 
 // ListTopics returns the topics of all projects, oldest first.
-func (s *Store) ListTopics(ctx context.Context) ([]Topic, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, project_id, name, created_at FROM topics ORDER BY id`)
+func (s *Store) ListTopics(ctx context.Context) ([]Topic, error) { return listTopics(ctx, s.db) }
+
+func listTopics(ctx context.Context, q querier) ([]Topic, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id, project_id, name, created_at FROM topics ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}

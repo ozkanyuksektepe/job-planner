@@ -74,10 +74,10 @@ export default function TemplatesPage() {
           onConfirm={() => {
             const t = confirm
             setConfirm(null)
-            if (t) del.mutate(t.id, { onSuccess: () => toast({ message: `“${t.name}” şablonu silindi` }) })
+            if (t) del.mutate({ id: t.id, message: `“${t.name}” şablonu çöp kutusuna taşındı` })
           }}
           title="Şablon silinsin mi?"
-          message={`“${confirm?.name ?? ''}” şablonu silinecek. Ondan eklenmiş görevler kalır.`}
+          message={`“${confirm?.name ?? ''}” şablonu çöp kutusuna taşınır; 30 gün içinde geri getirebilirsiniz. Ondan eklenmiş görevler kalır.`}
           confirmLabel="Sil"
         />
       </Page>

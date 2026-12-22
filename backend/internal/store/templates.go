@@ -90,7 +90,11 @@ func (s *Store) ListTemplates(ctx context.Context) ([]Template, error) {
 }
 
 func (s *Store) GetTemplate(ctx context.Context, id int64) (Template, error) {
-	t, err := scanTemplate(s.db.QueryRowContext(ctx, `SELECT `+templateColumns+` FROM templates WHERE id = ?`, id))
+	return getTemplate(ctx, s.db, id)
+}
+
+func getTemplate(ctx context.Context, q querier, id int64) (Template, error) {
+	t, err := scanTemplate(q.QueryRowContext(ctx, `SELECT `+templateColumns+` FROM templates WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Template{}, ErrNotFound
 	}
@@ -179,15 +183,11 @@ func (s *Store) UpdateTemplate(ctx context.Context, id int64, in TemplateInput) 
 	return s.GetTemplate(ctx, id)
 }
 
-func (s *Store) DeleteTemplate(ctx context.Context, id int64) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM templates WHERE id = ?`, id)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
+// DeleteTemplate moves a template to the trash and returns the trash item's id.
+func (s *Store) DeleteTemplate(ctx context.Context, id int64) (int64, error) {
+	return s.trashRow(ctx, TrashTemplate, "templates", id, func(ctx context.Context, q querier) (any, error) {
+		return getTemplate(ctx, q, id)
+	})
 }
 
 // TemplateFromTask saves a task (its fields and checklist titles, not its day or status) as a

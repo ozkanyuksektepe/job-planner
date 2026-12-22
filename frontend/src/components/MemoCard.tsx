@@ -5,7 +5,6 @@ import type { Memo } from '../lib/api'
 import { useDeleteMemo, useProject, useSaveMemo, useTopics } from '../lib/hooks'
 import { renderMarkdown, toggleChecklistLine } from '../lib/markdown'
 import { topicHref } from '../lib/notes'
-import { toast } from '../lib/toast'
 import { ConfirmModal } from './Modal'
 import NoteComposer from './NoteComposer'
 import { Card, IconButton } from './ui'
@@ -62,9 +61,9 @@ export default function MemoCard({ memo, header }: { memo: Memo; header?: React.
       <ConfirmModal
         open={confirm}
         onClose={() => setConfirm(false)}
-        onConfirm={() => del.mutate(memo.id, { onSuccess: () => toast({ message: 'Not silindi' }) })}
+        onConfirm={() => del.mutate({ id: memo.id, message: 'Not çöp kutusuna taşındı' })}
         title="Not silinsin mi?"
-        message="Bu not kalıcı olarak silinecek; geri alınamaz."
+        message="Not çöp kutusuna taşınır; 30 gün içinde geri getirebilirsiniz."
         confirmLabel="Notu sil"
       />
     </Card>

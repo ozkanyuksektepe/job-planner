@@ -431,11 +431,12 @@ func (a *API) deleteProject(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := a.store.DeleteProject(r.Context(), id); err != nil {
+	trashID, err := a.store.DeleteProject(r.Context(), id)
+	if err != nil {
 		handleErr(w, err)
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	writeJSON(w, http.StatusOK, map[string]int64{"trash_id": trashID})
 }
 
 // GET /api/search?q=words — tasks, projects and notes containing every word.

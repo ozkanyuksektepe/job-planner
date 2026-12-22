@@ -225,14 +225,15 @@ export default function ProjectPage() {
         onConfirm={() => {
           const name = project.name
           navigate('/projeler', { replace: true })
-          del.mutate(project.id, { onSuccess: () => toast({ message: `“${name}” projesi silindi` }) })
+          del.mutate({ id: project.id, message: `“${name}” projesi çöp kutusuna taşındı` })
         }}
         title="Proje silinsin mi?"
         message={
           <>
             <b className="font-semibold text-zinc-900">{project.name}</b> silinecek. Görevleri{' '}
-            <b className="font-semibold text-zinc-900">silinmez</b>; projesiz olarak günlerinde kalır.
-            {list.length > 0 && ` (${list.length} görev)`}
+            <b className="font-semibold text-zinc-900">silinmez</b>; projesiz olarak günlerinde kalır
+            {list.length > 0 && ` (${list.length} görev)`}. Proje 30 gün çöp kutusunda kalır; geri getirince görevleri,
+            notları ve başlıkları yeniden bağlanır.
           </>
         }
         confirmLabel="Projeyi sil"

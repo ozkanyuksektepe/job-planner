@@ -51,8 +51,17 @@ export type Task = {
 /** A tag (in use, or created on the tags page), with how many tasks carry it and how many of those are open. */
 export type TagCount = { tag: string; total: number; open: number }
 
-/** A deleted task, restorable for `days` days after deleted_at. */
-export type TrashItem = { id: number; deleted_at: string; task: Task }
+/** Something deleted, restorable for `days` days after deleted_at. */
+export type TrashItem = { id: number; deleted_at: string } & (
+  | { kind: 'task'; task: Task }
+  | { kind: 'memo'; memo: Memo }
+  | { kind: 'day_note'; day_note: DayNote }
+  /** topics, memos and tasks: what belonged to the project and comes back to it. */
+  | { kind: 'project'; project: Project & { topics: Topic[]; memos: unknown[]; tasks: number[] } }
+  | { kind: 'template'; template: Template }
+)
+/** The answer to a delete: the item to restore to undo it. */
+export type Trashed = { trash_id: number }
 export type TrashList = { days: number; items: TrashItem[] }
 
 export type Subtask = {
@@ -253,7 +262,7 @@ export const api = {
     request<Task>(`/api/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   deleteTask: (id: number) => request<void>(`/api/tasks/${id}`, { method: 'DELETE' }),
   trash: () => request<TrashList>('/api/trash'),
-  restoreTrash: (id: number) => request<Task>(`/api/trash/${id}/restore`, { method: 'POST' }),
+  restoreTrash: (id: number) => request<TrashItem>(`/api/trash/${id}/restore`, { method: 'POST' }),
   deleteTrash: (id: number) => request<void>(`/api/trash/${id}`, { method: 'DELETE' }),
   emptyTrash: () => request<{ deleted: number }>('/api/trash', { method: 'DELETE' }),
   subtasks: (taskId: number) => request<Subtask[]>(`/api/tasks/${taskId}/subtasks`),
@@ -281,7 +290,7 @@ export const api = {
     request<Template>('/api/templates', { method: 'POST', body: JSON.stringify(t) }),
   updateTemplate: (id: number, t: TemplateInput) =>
     request<Template>(`/api/templates/${id}`, { method: 'PUT', body: JSON.stringify(t) }),
-  deleteTemplate: (id: number) => request<void>(`/api/templates/${id}`, { method: 'DELETE' }),
+  deleteTemplate: (id: number) => request<Trashed>(`/api/templates/${id}`, { method: 'DELETE' }),
   applyTemplate: (id: number, a: ApplyTemplate) =>
     request<Task>(`/api/templates/${id}/apply`, { method: 'POST', body: JSON.stringify(a) }),
   templateFromTask: (taskId: number, name = '') =>
@@ -319,7 +328,7 @@ export const api = {
   renameTopic: (id: number, name: string) =>
     request<Topic>(`/api/topics/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
   deleteTopic: (id: number) => request<void>(`/api/topics/${id}`, { method: 'DELETE' }),
-  deleteMemo: (id: number) => request<void>(`/api/memos/${id}`, { method: 'DELETE' }),
+  deleteMemo: (id: number) => request<Trashed>(`/api/memos/${id}`, { method: 'DELETE' }),
 
   projects: () => request<Project[]>('/api/projects'),
   project: (id: number) => request<Project>(`/api/projects/${id}`),
@@ -327,5 +336,5 @@ export const api = {
     request<Project>('/api/projects', { method: 'POST', body: JSON.stringify(p) }),
   updateProject: (id: number, patch: ProjectPatch) =>
     request<Project>(`/api/projects/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
-  deleteProject: (id: number) => request<void>(`/api/projects/${id}`, { method: 'DELETE' }),
+  deleteProject: (id: number) => request<Trashed>(`/api/projects/${id}`, { method: 'DELETE' }),
 }

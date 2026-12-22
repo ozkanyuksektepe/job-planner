@@ -85,7 +85,7 @@ func TestTrashRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.ID != task.ID || got.ProjectID == nil || *got.ProjectID != p.ID || got.SubtasksTotal != 1 {
+	if got.Task.ID != task.ID || got.Task.ProjectID == nil || *got.Task.ProjectID != p.ID || got.Task.SubtasksTotal != 1 {
 		t.Fatalf("restored: %+v", got)
 	}
 	if items, _ := s.ListTrash(ctx); len(items) != 0 {
@@ -96,11 +96,11 @@ func TestTrashRestore(t *testing.T) {
 	if err := s.DeleteTask(ctx, task.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.DeleteProject(ctx, p.ID); err != nil {
+	if _, err := s.DeleteProject(ctx, p.ID); err != nil {
 		t.Fatal(err)
 	}
 	items, _ = s.ListTrash(ctx)
-	if got, err = s.RestoreTrash(ctx, items[0].ID); err != nil || got.ProjectID != nil {
+	if got, err = s.RestoreTrash(ctx, items[1].ID); err != nil || got.Task.ProjectID != nil {
 		t.Fatalf("restore without project: %+v %v", got, err)
 	}
 
