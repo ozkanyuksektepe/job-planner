@@ -466,6 +466,7 @@ export function useSubtaskActions(taskId: number) {
       Promise.all([
         qc.invalidateQueries({ queryKey: key }),
         qc.invalidateQueries({ queryKey: qk.tasksAll }),
+        qc.invalidateQueries({ queryKey: qk.searchAll }),
         qc.invalidateQueries({ queryKey: qk.seriesAll }),
       ]),
   }

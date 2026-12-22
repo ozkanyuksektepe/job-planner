@@ -166,6 +166,15 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
             </span>
           )}
 
+          {highlight && !expanded && task.matched_steps?.slice(0, 3).map((step, i) => (
+            <span key={i} className="mt-0.5 flex items-center gap-1.5 text-[13px] text-zinc-500">
+              <ListChecks className="size-3.5 shrink-0 text-zinc-400" />
+              <span className="min-w-0 truncate">
+                <Highlight text={snippet(step, highlight, 60)} terms={highlight} />
+              </span>
+            </span>
+          ))}
+
           <TaskMeta task={task} showDate={showDate} showProject={context !== 'project'} />
         </button>
 

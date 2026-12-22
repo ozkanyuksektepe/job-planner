@@ -284,6 +284,7 @@ function Palette({ onNewProject }: { onNewProject: () => void }) {
           <span className="flex min-w-0 items-center gap-2">
             <span className={cn('size-1.5 shrink-0 rounded-full', STATUS_DOT[t.status])} title={STATUS_LABEL[t.status]} />
             <span className={cn('truncate', t.status === 'done' && 'text-zinc-400 line-through')}>{t.title}</span>
+            {t.matched_steps?.[0] && <span className="truncate text-xs text-zinc-400">{t.matched_steps[0]}</span>}
           </span>
         ),
         text: '',

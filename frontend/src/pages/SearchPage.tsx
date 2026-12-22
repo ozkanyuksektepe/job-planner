@@ -70,7 +70,7 @@ export default function SearchPage() {
         <div className="mt-10 space-y-8">
           {!q.trim() ? (
             <EmptyState icon={Search} title="Ne arıyorsunuz?">
-              Görev başlıkları ve açıklamaları, projeler ve günlerin notları aranır. Her yerden <Kbd>⌘K</Kbd> ile ya
+              Görevler (açıklama ve alt adımlarıyla), projeler ve günlerin notları aranır. Her yerden <Kbd>⌘K</Kbd> ile ya
               da yazı alanı dışındayken <Kbd>/</Kbd> ile açılır.
             </EmptyState>
           ) : data && count === 0 ? (

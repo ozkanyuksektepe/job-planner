@@ -34,7 +34,16 @@ func matchesAll(text string, terms []string) bool {
 	return true
 }
 
-// Search finds tasks, projects and notes containing every word of q.
+func matchesAny(text string, terms []string) bool {
+	for _, t := range terms {
+		if strings.Contains(text, t) {
+			return true
+		}
+	}
+	return false
+}
+
+// Search finds tasks (with their checklists), projects and notes containing every word of q.
 // The data of a single-user planner is small, so it is matched in Go
 // (SQLite's LIKE cannot fold Turkish letters).
 func (s *Store) Search(ctx context.Context, q string) (SearchResult, error) {
@@ -44,12 +53,22 @@ func (s *Store) Search(ctx context.Context, q string) (SearchResult, error) {
 		return res, nil
 	}
 
-	// Tasks: title matches rank before description-only matches; then newest first.
+	subs, err := s.AllSubtasks(ctx)
+	if err != nil {
+		return res, err
+	}
+	steps := map[int64][]string{}
+	for _, st := range subs {
+		steps[st.TaskID] = append(steps[st.TaskID], st.Title)
+	}
+
+	// Tasks: title matches rank first, then description and tags, then checklist steps; each
+	// newest first.
 	rows, err := s.db.QueryContext(ctx, `SELECT `+taskColumns+` FROM tasks ORDER BY id DESC`)
 	if err != nil {
 		return res, err
 	}
-	var titleHits, descHits []Task
+	var titleHits, descHits, stepHits []Task
 	for rows.Next() {
 		t, err := scanTask(rows)
 		if err != nil {
@@ -57,11 +76,19 @@ func (s *Store) Search(ctx context.Context, q string) (SearchResult, error) {
 			return res, err
 		}
 		title := Fold(t.Title)
+		text := title + "\n" + Fold(t.Description) + tagText(t.Tags)
 		switch {
 		case matchesAll(title, terms):
 			titleHits = append(titleHits, t)
-		case matchesAll(title+"\n"+Fold(t.Description)+tagText(t.Tags), terms):
+		case matchesAll(text, terms):
 			descHits = append(descHits, t)
+		case matchesAll(text+"\n"+Fold(strings.Join(steps[t.ID], "\n")), terms):
+			for _, st := range steps[t.ID] {
+				if matchesAny(Fold(st), terms) {
+					t.MatchedSteps = append(t.MatchedSteps, st)
+				}
+			}
+			stepHits = append(stepHits, t)
 		}
 	}
 	rows.Close()
@@ -69,6 +96,7 @@ func (s *Store) Search(ctx context.Context, q string) (SearchResult, error) {
 		return res, err
 	}
 	res.Tasks = append(append(res.Tasks, titleHits...), descHits...)
+	res.Tasks = append(res.Tasks, stepHits...)
 	if len(res.Tasks) > maxSearchTasks {
 		res.Tasks = res.Tasks[:maxSearchTasks]
 	}

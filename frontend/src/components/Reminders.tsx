@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { qk } from '../lib/hooks'
-import { todayKey } from '../lib/dates'
+import { useToday } from '../lib/today'
 import { isClosed } from '../lib/tasks'
 import { firedReminders, notificationsState, saveFiredReminders } from '../lib/reminders'
 import { toast } from '../lib/toast'
@@ -13,7 +13,7 @@ const GRACE_MIN = 10
 
 /** Watches today's timed tasks and reminds of each when its time comes; mount once. */
 export default function Reminders() {
-  const [today, setToday] = useState(todayKey)
+  const today = useToday()
   const [now, setNow] = useState(() => new Date())
   // Same list as the day page, refreshed every minute so tasks added elsewhere are seen too.
   const { data: tasks } = useQuery({
@@ -24,11 +24,7 @@ export default function Reminders() {
   const navigate = useNavigate()
 
   useEffect(() => {
-    const tick = () => {
-      setNow(new Date())
-      setToday(todayKey())
-    }
-    const id = setInterval(tick, 20_000)
+    const id = setInterval(() => setNow(new Date()), 20_000)
     return () => clearInterval(id)
   }, [])
 

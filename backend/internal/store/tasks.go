@@ -55,6 +55,8 @@ type Task struct {
 	SubtasksTotal int `json:"subtasks_total"`
 	// Tags, sorted (see tags.go).
 	Tags []string `json:"tags"`
+	// Search results only: the checklist steps that made the task match.
+	MatchedSteps []string `json:"matched_steps,omitempty"`
 }
 
 // TaskPatch lists the fields to change; nil means "leave as is".

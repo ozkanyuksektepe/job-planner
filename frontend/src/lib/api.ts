@@ -46,6 +46,8 @@ export type Task = {
   subtasks_total: number
   /** Tags, lowercase and sorted ("telefon", "bekliyor"). */
   tags: string[]
+  /** Search results only: the checklist steps that made the task match. */
+  matched_steps?: string[]
 }
 
 /** A tag (in use, or created on the tags page), with how many tasks carry it and how many of those are open. */

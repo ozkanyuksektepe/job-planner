@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { toast } from './lib/toast'
+import { useNewDay, useToday } from './lib/today'
 import Reminders from './components/Reminders'
 import CommandPalette from './components/CommandPalette'
 import '@fontsource-variable/inter'
@@ -42,33 +43,43 @@ const queryClient = new QueryClient({
   }),
 })
 
+/** The pages. Re-rendered as a whole when the day changes, so every "today" on screen is right. */
+function App() {
+  useNewDay(useToday())
+  return (
+    <>
+      <GlobalShortcuts />
+      <Reminders />
+      <CommandPalette />
+      <Routes>
+        <Route path="/" element={<CalendarPage />} />
+        <Route path="/gun/:date" element={<DayPage />} />
+        <Route path="/onay" element={<ApprovalPage />} />
+        <Route path="/sonra" element={<LaterPage />} />
+        <Route path="/cop" element={<TrashPage />} />
+        <Route path="/etiketler" element={<TagsPage />} />
+        <Route path="/etiketler/:tag" element={<TagPage />} />
+        <Route path="/sablonlar" element={<TemplatesPage />} />
+        <Route path="/haftalik" element={<ReviewPage />} />
+        <Route path="/projeler" element={<ProjectsPage />} />
+        <Route path="/projeler/:id" element={<ProjectPage />} />
+        <Route path="/notlar" element={<NotesPage />} />
+        <Route path="/notlar/liste" element={<NoteListPage />} />
+        <Route path="/ara" element={<SearchPage />} />
+        <Route path="/istatistik" element={<StatsPage />} />
+        <Route path="/yedek" element={<BackupPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+      <Toaster />
+    </>
+  )
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <GlobalShortcuts />
-        <Reminders />
-        <CommandPalette />
-        <Routes>
-          <Route path="/" element={<CalendarPage />} />
-          <Route path="/gun/:date" element={<DayPage />} />
-          <Route path="/onay" element={<ApprovalPage />} />
-          <Route path="/sonra" element={<LaterPage />} />
-          <Route path="/cop" element={<TrashPage />} />
-          <Route path="/etiketler" element={<TagsPage />} />
-          <Route path="/etiketler/:tag" element={<TagPage />} />
-          <Route path="/sablonlar" element={<TemplatesPage />} />
-          <Route path="/haftalik" element={<ReviewPage />} />
-          <Route path="/projeler" element={<ProjectsPage />} />
-          <Route path="/projeler/:id" element={<ProjectPage />} />
-          <Route path="/notlar" element={<NotesPage />} />
-          <Route path="/notlar/liste" element={<NoteListPage />} />
-          <Route path="/ara" element={<SearchPage />} />
-          <Route path="/istatistik" element={<StatsPage />} />
-          <Route path="/yedek" element={<BackupPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-        <Toaster />
+        <App />
       </BrowserRouter>
     </QueryClientProvider>
   </StrictMode>,
