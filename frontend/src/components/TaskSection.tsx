@@ -69,7 +69,7 @@ export default function TaskSection({
   return (
     <section>
       {title && (
-        <div className="mb-2.5 flex items-center gap-2 px-1">
+        <div className="mb-2.5 flex min-h-7 items-center gap-2 px-1">
           {collapsible ? (
             <button
               onClick={() => setOpen((v) => !v)}

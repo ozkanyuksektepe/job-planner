@@ -48,13 +48,17 @@ import {
 import Logo from '../components/Logo'
 import ThemeToggle from '../components/ThemeToggle'
 import QuickAdd from '../components/QuickAdd'
-import { cn, Kbd } from '../components/ui'
+import { cn, Kbd, ViewSwitch, type ViewOption } from '../components/ui'
 import { PRIORITY_COLOR, PRIORITY_LABEL, STATUS_DOT, STATUS_LABEL, isClosed } from '../lib/tasks'
 import { formatDuration, formatHours, totalEstimate } from '../lib/time'
 
 const monthNameFmt = new Intl.DateTimeFormat('tr-TR', { month: 'long' })
 
 type View = 'month' | 'week'
+const VIEWS: ViewOption<View>[] = [
+  { value: 'month', label: 'Ay', title: 'Ay görünümü (A)' },
+  { value: 'week', label: 'Hafta', title: 'Hafta görünümü (H)' },
+]
 const VIEW_KEY = 'jobplanner.calendarView'
 const LATER_KEY = 'jobplanner.calendarLater'
 
@@ -292,7 +296,7 @@ export default function CalendarPage() {
             {later.length > 0 && <span className="text-xs text-zinc-400 tabular-nums">{later.length}</span>}
           </button>
 
-          <ViewSwitch view={view} onChange={switchView} />
+          <ViewSwitch value={view} options={VIEWS} onChange={switchView} />
 
           <div className="flex items-center rounded-lg border border-zinc-200 bg-white p-0.5 shadow-xs">
             <button
@@ -530,32 +534,6 @@ function TopLink({ to, icon, label, children }: { to: string; icon: ReactNode; l
       {icon}
       <span className="hidden items-center gap-1.5 lg:inline-flex">{children}</span>
     </Link>
-  )
-}
-
-function ViewSwitch({ view, onChange }: { view: View; onChange: (v: View) => void }) {
-  const options: [View, string, string][] = [
-    ['month', 'Ay', 'A'],
-    ['week', 'Hafta', 'H'],
-  ]
-  return (
-    <div role="radiogroup" aria-label="Görünüm" className="flex rounded-lg bg-zinc-100 p-0.5">
-      {options.map(([v, label, key]) => (
-        <button
-          key={v}
-          role="radio"
-          aria-checked={view === v}
-          onClick={() => onChange(v)}
-          title={`${label} görünümü (${key})`}
-          className={cn(
-            'h-8 rounded-md px-3 text-[13px] font-medium transition-colors',
-            view === v ? 'bg-white text-zinc-900 shadow-xs' : 'text-zinc-500 hover:text-zinc-800',
-          )}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
   )
 }
 

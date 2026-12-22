@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { AlertCircle, CalendarArrowDown, CalendarCheck2, CalendarClock, History, Plus } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useDayTasks, useReorderTasks, useTasks, useUpdateWithUndo } from '../lib/hooks'
@@ -13,38 +13,65 @@ import Progress from './Progress'
 import QuickAdd, { QUICK_ADD_ID } from './QuickAdd'
 import { SelectionProvider } from './Selection'
 import { OpenTaskFromUrl, TaskCursorProvider } from './TaskCursor'
+import TaskBoard, { boardColumns, type TaskView } from './TaskBoard'
 import TaskSection from './TaskSection'
 import { Button, buttonClass, Columns, EmptyState, Spinner } from './ui'
 
-/** The day's tasks: open ones in the main column, closed ones and `aside` (the day note) beside them. */
-export default function DayTasks({ date, aside }: { date: string; aside?: ReactNode }) {
+/**
+ * The day's tasks. The day's summary and the add box take the full width; below them the open
+ * tasks with the closed ones beside them, or all of them as a board.
+ */
+export default function DayTasks({ date, view }: { date: string; view: TaskView }) {
   const { data: tasks, isPending, error } = useDayTasks(date)
   const reorder = useReorderTasks(date)
   const [expanded, setExpanded] = useState<number | null>(null)
   const toggle = (id: number) => setExpanded((cur) => (cur === id ? null : id))
+  const [boardOpen, setBoardOpen] = useState<number | null>(null)
 
-  const open = tasks?.filter((t) => !isClosed(t.status)) ?? []
-  const closed = tasks?.filter((t) => isClosed(t.status)) ?? []
+  const board = view === 'board'
+  const list = tasks ?? []
+  const open = list.filter((t) => !isClosed(t.status))
+  const closed = list.filter((t) => isClosed(t.status))
+  const cancelled = list.filter((t) => t.status === 'cancelled')
   const isToday = date === todayKey()
   const { data: overdueData } = useTasks({ overdue: date }, isToday)
   const overdue = isToday ? (overdueData ?? []) : []
+  // In the order shown, so a Shift-click picks what lies between.
+  const shown = board ? [...boardColumns(list).flatMap((c) => c.tasks), ...cancelled] : [...open, ...closed]
+
+  const closedSection = (
+    <TaskSection
+      title="Kapananlar"
+      tasks={closed}
+      context="day"
+      expanded={expanded}
+      onToggle={toggle}
+      collapsible
+      selectToggle={open.length === 0}
+    />
+  )
 
   return (
-    <SelectionProvider key={date} ids={[...overdue, ...open, ...closed].map((t) => t.id)}>
-    <TaskCursorProvider key={date}>
-    <OpenTaskFromUrl open={setExpanded} />
-    <Columns
-      main={
-        <>
-          {tasks && tasks.length > 0 && (
-        <div className="space-y-3">
-          <Progress tasks={tasks} />
-          <DayLoad tasks={tasks} isToday={isToday} />
-        </div>
-      )}
+    <SelectionProvider key={date} ids={[...overdue, ...shown].map((t) => t.id)}>
+      <TaskCursorProvider key={date}>
+        <OpenTaskFromUrl
+          // Called with the first render's values, before the tasks are loaded: it cannot look the task up.
+          // The row opens if there is one (overdue, cancelled), else the board's dialog.
+          open={(id) => {
+            setExpanded(id)
+            if (board) setBoardOpen(id)
+          }}
+        />
+        <div className="space-y-6">
+          {list.length > 0 && (
+            <div className="space-y-3">
+              <Progress tasks={list} />
+              <DayLoad tasks={list} isToday={isToday} />
+            </div>
+          )}
           <Celebration date={date} tasks={tasks} />
           {tasks && <DayClose key={date} date={date} tasks={tasks} />}
-          {date === todayKey() && <DueSoon today={date} />}
+          {isToday && <DueSoon today={date} />}
           <QuickAdd date={date} />
 
           {error && (
@@ -60,34 +87,38 @@ export default function DayTasks({ date, aside }: { date: string; aside?: ReactN
             <Spinner />
           ) : tasks && tasks.length === 0 ? (
             <EmptyDay date={date} />
+          ) : board ? (
+            <>
+              <TaskBoard tasks={list} context="day" openId={boardOpen} onOpen={setBoardOpen} />
+              <TaskSection
+                title="İptal edilenler"
+                tasks={cancelled}
+                context="day"
+                expanded={expanded}
+                onToggle={toggle}
+                collapsible
+              />
+            </>
+          ) : open.length === 0 ? (
+            closedSection
           ) : (
-            <TaskSection
-              title="Yapılacaklar"
-              tasks={open}
-              context="day"
-              expanded={expanded}
-              onToggle={toggle}
-              onReorder={(ids) => reorder.mutate(ids)}
-              selectToggle
+            <Columns
+              main={
+                <TaskSection
+                  title="Yapılacaklar"
+                  tasks={open}
+                  context="day"
+                  expanded={expanded}
+                  onToggle={toggle}
+                  onReorder={(ids) => reorder.mutate(ids)}
+                  selectToggle
+                />
+              }
+              aside={closed.length > 0 && closedSection}
             />
           )}
-        </>
-      }
-      aside={
-        <>
-          <TaskSection
-            title="Kapananlar"
-            tasks={closed}
-            context="day"
-            expanded={expanded}
-            onToggle={toggle}
-            collapsible
-          />
-          {aside}
-        </>
-      }
-    />
-    </TaskCursorProvider>
+        </div>
+      </TaskCursorProvider>
     </SelectionProvider>
   )
 }

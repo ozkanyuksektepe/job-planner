@@ -71,6 +71,41 @@ export function IconButton({
   )
 }
 
+export type ViewOption<V extends string> = { value: V; label: string; title: string; icon?: LucideIcon }
+
+/** Segmented control that switches how a page shows its content. */
+export function ViewSwitch<V extends string>({
+  value,
+  options,
+  onChange,
+}: {
+  value: V
+  options: ViewOption<V>[]
+  onChange: (v: V) => void
+}) {
+  return (
+    <div role="radiogroup" aria-label="Görünüm" className="flex rounded-lg bg-zinc-100 p-0.5">
+      {options.map(({ value: v, label, title, icon: Icon }) => (
+        <button
+          key={v}
+          type="button"
+          role="radio"
+          aria-checked={value === v}
+          onClick={() => onChange(v)}
+          title={title}
+          className={cn(
+            'inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-[13px] font-medium transition-colors',
+            value === v ? 'bg-white text-zinc-900 shadow-xs' : 'text-zinc-500 hover:text-zinc-800',
+          )}
+        >
+          {Icon && <Icon className="size-3.5" />}
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 // ---- form fields ----
 
 export const fieldClass =

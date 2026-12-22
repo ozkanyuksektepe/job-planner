@@ -8,6 +8,7 @@ import Progress from '../components/Progress'
 import ProjectDialog from '../components/ProjectDialog'
 import QuickAdd, { QUICK_ADD_ID } from '../components/QuickAdd'
 import { SelectionProvider } from '../components/Selection'
+import TaskBoard, { TaskViewSwitch, boardColumns, useTaskView } from '../components/TaskBoard'
 import { TaskCursorProvider } from '../components/TaskCursor'
 import TaskSection from '../components/TaskSection'
 import { Button, buttonClass, Columns, EmptyState, IconButton, Page, PageHeader, Spinner } from '../components/ui'
@@ -29,6 +30,10 @@ export default function ProjectPage() {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [expanded, setExpanded] = useState<number | null>(null)
   const toggle = (tid: number) => setExpanded((cur) => (cur === tid ? null : tid))
+
+  // The last view used, shared by all projects.
+  const [view, setView] = useTaskView('jobplanner.projectView')
+  const [boardOpen, setBoardOpen] = useState<number | null>(null)
 
   // Archiving is a toggle, so the toast can offer to flip it back.
   const setArchived = (archived: boolean) => {
@@ -69,10 +74,16 @@ export default function ProjectPage() {
   const drafts = list.filter((t) => t.status === 'draft')
   const active = list.filter((t) => t.status === 'approved' || t.status === 'in_progress')
   const closed = list.filter((t) => isClosed(t.status))
+  const cancelled = list.filter((t) => t.status === 'cancelled')
+  const board = view === 'board'
+  // In the order shown, so a Shift-click picks what lies between.
+  const shown = board
+    ? [...boardColumns(list).flatMap((c) => c.tasks), ...cancelled]
+    : [...drafts, ...active, ...closed]
 
   return (
     <Layout active={project.archived ? 'projects' : project.id}>
-      <Page split={closed.length > 0}>
+      <Page split={board || closed.length > 0}>
         <PageHeader
           eyebrow={
             <span className="flex items-center gap-1">
@@ -109,6 +120,7 @@ export default function ProjectPage() {
           }
           actions={
             <>
+              <TaskViewSwitch view={view} onChange={setView} />
               <Link to={`/notlar/liste?proje=${project.id}`} className={buttonClass('secondary', 'md')}>
                 <NotebookText className="size-4" />
                 Notlar
@@ -133,7 +145,7 @@ export default function ProjectPage() {
           }
         />
 
-        <SelectionProvider ids={[...drafts, ...active, ...closed].map((t) => t.id)}>
+        <SelectionProvider ids={shown.map((t) => t.id)}>
           <TaskCursorProvider>
           <Columns
             main={
@@ -153,6 +165,19 @@ export default function ProjectPage() {
                   >
                     Projenin işlerini yazın. Tarih verirseniz o günün planına düşer; vermezseniz tarihsiz kalır.
                   </EmptyState>
+                ) : board ? (
+                  <>
+                    <TaskBoard tasks={list} context="project" openId={boardOpen} onOpen={setBoardOpen} />
+                    <TaskSection
+                      title="İptal edilenler"
+                      tasks={cancelled}
+                      context="project"
+                      expanded={expanded}
+                      onToggle={toggle}
+                      collapsible
+                      defaultOpen={false}
+                    />
+                  </>
                 ) : (
                   <>
                     <TaskSection
@@ -176,7 +201,7 @@ export default function ProjectPage() {
               </>
             }
             aside={
-              closed.length > 0 && (
+              !board && closed.length > 0 && (
                 <TaskSection
                   title="Kapananlar"
                   tasks={closed}

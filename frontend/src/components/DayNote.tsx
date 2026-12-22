@@ -1,19 +1,54 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, NotebookPen } from 'lucide-react'
+import { useLocation } from 'react-router-dom'
+import { Check, NotebookPen, X } from 'lucide-react'
 import { useDayNote, useSaveNote } from '../lib/hooks'
-import { cn } from './ui'
+import { Button, cn, IconButton } from './ui'
 import MarkdownField, { type MarkdownFieldHandle } from './MarkdownField'
 
-/** The day's free-text note; saves itself shortly after typing stops. */
-export default function DayNote({ date }: { date: string }) {
-  const { data: note, isPending } = useDayNote(date)
-  if (isPending || !note) {
-    return <div className="h-36 animate-pulse rounded-xl border border-zinc-200/80 bg-zinc-50" />
-  }
-  return <NoteEditor key={date} date={date} initial={note.body} />
+/** Links with this hash open the day with its note ready to type in. */
+export const NOTE_HASH = '#gunun-notu'
+
+/** Opens and closes the day's note; says whether the day has one, as the note itself is hidden. */
+export function DayNoteButton({ date, open, onToggle }: { date: string; open: boolean; onToggle: () => void }) {
+  const { data: note } = useDayNote(date)
+  const written = !!note?.body.trim()
+  return (
+    <Button
+      icon={NotebookPen}
+      onClick={onToggle}
+      aria-expanded={open}
+      title={written ? 'Bu günün notunu aç ya da kapat' : 'Bu güne not yaz'}
+      className={open ? 'bg-zinc-100' : undefined}
+    >
+      {written ? 'Günün notu' : 'Not ekle'}
+      {written && <span className="size-1.5 rounded-full bg-accent-500" aria-hidden />}
+    </Button>
+  )
 }
 
-function NoteEditor({ date, initial }: { date: string; initial: string }) {
+/**
+ * The day's free-text note; saves itself shortly after typing stops. While closed it stays
+ * mounted (hidden), so text whose save is under way or failed is still there when reopened.
+ */
+export default function DayNote({ date, open, onClose }: { date: string; open: boolean; onClose: () => void }) {
+  const { data: note, isPending } = useDayNote(date)
+  if (isPending || !note) {
+    return open ? <div className="h-36 animate-pulse rounded-xl border border-zinc-200/80 bg-zinc-50" /> : null
+  }
+  return <NoteEditor key={date} date={date} initial={note.body} open={open} onClose={onClose} />
+}
+
+function NoteEditor({
+  date,
+  initial,
+  open,
+  onClose,
+}: {
+  date: string
+  initial: string
+  open: boolean
+  onClose: () => void
+}) {
   const [body, setBody] = useState(initial)
   const save = useSaveNote(date)
   const lastSaved = useRef(initial)
@@ -32,20 +67,24 @@ function NoteEditor({ date, initial }: { date: string; initial: string }) {
   }, [body])
   useEffect(() => () => commitRef.current(), []) // save pending text when leaving the day
 
-  // Opened as /gun/…#gunun-notu (from the notes page): bring the note into view, ready to type.
+  // An empty note, or one opened by a link to it, starts ready to type; else it is shown to read.
+  const { hash, key: locationKey } = useLocation()
+  const bodyRef = useRef(body)
+  bodyRef.current = body
   const field = useRef<MarkdownFieldHandle>(null)
   const section = useRef<HTMLElement>(null)
   useEffect(() => {
-    if (window.location.hash !== '#gunun-notu') return
-    section.current?.scrollIntoView({ block: 'center' })
-    field.current?.edit()
-  }, [])
+    if (!open) return
+    section.current?.scrollIntoView({ block: 'nearest' })
+    if (hash === NOTE_HASH || !bodyRef.current.trim()) field.current?.edit()
+  }, [open, hash, locationKey])
 
   const pending = save.isPending || body !== lastSaved.current
 
   return (
     <section
       ref={section}
+      hidden={!open}
       className="rounded-xl border border-zinc-200/80 bg-white shadow-card transition focus-within:border-zinc-300 focus-within:ring-4 focus-within:ring-zinc-900/5">
       <div className="flex items-center gap-2 px-4 pt-3.5">
         <NotebookPen className="size-4 text-zinc-400" />
@@ -69,6 +108,7 @@ function NoteEditor({ date, initial }: { date: string; initial: string }) {
             </>
           ) : null}
         </span>
+        <IconButton icon={X} label="Notu kapat" onClick={onClose} className="-my-2 -mr-2" />
       </div>
       <MarkdownField
         ref={field}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { X } from 'lucide-react'
-import { Button, IconButton } from './ui'
+import { Button, IconButton, cn } from './ui'
 
 /** Native <dialog> modal: focus trap, Esc and backdrop click close it. */
 export default function Modal({
@@ -8,12 +8,14 @@ export default function Modal({
   onClose,
   title,
   description,
+  wide,
   children,
 }: {
   open: boolean
   onClose: () => void
   title: string
   description?: ReactNode
+  wide?: boolean
   children: ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -35,7 +37,10 @@ export default function Modal({
       ref={ref}
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
-      className="m-auto w-[min(30rem,calc(100vw-2rem))] rounded-2xl border border-zinc-200/80 bg-white p-0 shadow-pop backdrop:bg-zinc-950/25 backdrop:backdrop-blur-[2px]"
+      className={cn(
+        'm-auto rounded-2xl border border-zinc-200/80 bg-white p-0 shadow-pop backdrop:bg-zinc-950/25 backdrop:backdrop-blur-[2px]',
+        wide ? 'w-[min(44rem,calc(100vw-2rem))]' : 'w-[min(30rem,calc(100vw-2rem))]',
+      )}
     >
       {open && (
         <div className="p-6">

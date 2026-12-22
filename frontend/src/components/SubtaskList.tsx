@@ -53,6 +53,7 @@ export default function SubtaskList({ taskId }: { taskId: number }) {
                 e.preventDefault()
                 add()
               } else if (e.key === 'Escape' && draft) {
+                e.preventDefault() // nor close the dialog around it
                 e.stopPropagation() // clear the text before closing the editor
                 setDraft('')
               }
@@ -117,6 +118,7 @@ function SubtaskRow({
           onKeyDown={(e) => {
             if (e.key === 'Enter') e.currentTarget.blur()
             else if (e.key === 'Escape') {
+              e.preventDefault()
               e.stopPropagation()
               setTitle(subtask.title)
               setEditing(false)

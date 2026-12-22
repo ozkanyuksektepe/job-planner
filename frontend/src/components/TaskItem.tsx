@@ -26,16 +26,13 @@ import MarkdownField from './MarkdownField'
 import Highlight from './Highlight'
 import StatusMenu from './StatusMenu'
 import { SelectBox, useSelection } from './Selection'
-import { useTaskCursor } from './TaskCursor'
-import { isTypingTarget } from '../lib/palette'
+import { useTaskRow } from './useTaskRow'
 import SubtaskList from './SubtaskList'
 import {
   useDeleteTaskWithUndo,
   useProjects,
   useSetRepeat,
   useTemplateFromTask,
-  useUpdateTask,
-  useUpdateWithUndo,
 } from '../lib/hooks'
 import { useNavigate } from 'react-router-dom'
 import { addDays, formatShortDate, parseKey, toKey, todayKey } from '../lib/dates'
@@ -76,21 +73,7 @@ type Props = {
 }
 
 export default function TaskItem({ task, context, expanded, onToggle, sortable, highlight }: Props) {
-  const update = useUpdateTask()
-  const save = (patch: TaskPatch) => update.mutate({ id: task.id, patch })
-  // Changes that take a task out of view (done, cancelled, moved) offer an undo.
-  const updateWithUndo = useUpdateWithUndo()
-  const saveUndo = (patch: TaskPatch, message: string) => updateWithUndo([task], patch, message)
-  const setStatus = (status: TaskStatus) =>
-    status === 'done'
-      ? saveUndo({ status }, 'Görev tamamlandı')
-      : status === 'cancelled'
-        ? saveUndo({ status }, 'Görev iptal edildi')
-        : status === 'approved' && task.status === 'draft'
-          ? saveUndo({ status }, 'Görev onaylandı')
-          : save({ status })
-  const { data: projects } = useProjects()
-  const project = task.project_id != null ? projects?.find((p) => p.id === task.project_id) : undefined
+  const { save, saveUndo, setStatus, cursor, active, rowRef } = useTaskRow(task, onToggle)
 
   const [menuOpen, setMenuOpen] = useState(false)
   // Selection mode: a checkbox in place of the circle, and a click on the row picks it.
@@ -99,63 +82,7 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
   const selected = !!sel?.has(task.id)
   const closed = isClosed(task.status)
   const next = NEXT_STEP[task.status]
-  const overdue = !closed && task.plan_date != null && task.plan_date < todayKey()
   const showDate = context !== 'day' && context !== 'later'
-  const showProject = context !== 'project' && project
-  const timeShown = task.plan_date != null && task.plan_time != null
-  const postponedShown = !isClosed(task.status) && task.postpone_count >= POSTPONE_SHOW
-
-  // Keyboard cursor (J/K): the row it is on answers the task keys.
-  const cursor = useTaskCursor()
-  const active = cursor?.active === task.id
-  const remove = useDeleteTaskWithUndo()
-  const rowRef = useRef<HTMLLIElement | null>(null)
-  const keysRef = useRef<(e: KeyboardEvent) => void>(() => {})
-  keysRef.current = (e) => {
-    const today = todayKey()
-    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
-    const act = (fn: () => void) => {
-      e.preventDefault()
-      fn()
-    }
-    switch (key) {
-      case 'Enter':
-      case 'o':
-        return act(onToggle)
-      case 'x':
-      case ' ':
-        return act(() => !selecting && setStatus(task.status === 'done' ? 'approved' : 'done'))
-      case 'a':
-        return next && act(() => setStatus(next.to))
-      case 'y': {
-        const from = task.plan_date && task.plan_date >= today ? task.plan_date : today
-        const to = task.plan_date == null ? today : toKey(addDays(parseKey(from)!, 1))
-        return act(() =>
-          saveUndo({ plan_date: to }, `${task.plan_date == null ? 'Planlandı' : 'Taşındı'}: ${formatShortDate(parseKey(to)!)}`),
-        )
-      }
-      case 's':
-        return task.plan_date != null && act(() => saveUndo({ plan_date: null }, 'Sonraya bırakıldı'))
-      case '0':
-      case '1':
-      case '2':
-      case '3':
-        return act(() => save({ priority: Number(key) }))
-      case 'Delete':
-      case 'Backspace':
-        return act(() => remove(task))
-    }
-  }
-  useEffect(() => {
-    if (!active) return
-    rowRef.current?.scrollIntoView({ block: 'nearest' })
-    const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return
-      keysRef.current(e)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [active])
 
   return (
     <li
@@ -237,110 +164,7 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
             </span>
           )}
 
-          {(task.priority > 0 ||
-            showDate ||
-            showProject ||
-            task.repeat ||
-            task.tags.length > 0 ||
-            task.subtasks_total > 0 ||
-            timeShown ||
-            postponedShown ||
-            task.estimate_minutes) && (
-            <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500">
-              {timeShown && (
-                <span className="inline-flex items-center gap-1 font-medium text-zinc-700 tabular-nums">
-                  <Clock className="size-3 text-zinc-400" />
-                  {task.plan_time}
-                </span>
-              )}
-              {task.estimate_minutes != null && (
-                <span className="inline-flex items-center gap-1 tabular-nums" title="Tahmini süre">
-                  <Hourglass className="size-3" />
-                  {formatDuration(task.estimate_minutes)}
-                </span>
-              )}
-              {postponedShown && (
-                <span
-                  className={cn(
-                    'inline-flex items-center gap-1 tabular-nums',
-                    task.postpone_count >= POSTPONE_WARN && 'font-medium text-amber-600',
-                  )}
-                  title={
-                    task.postpone_count >= POSTPONE_WARN
-                      ? 'Sık erteleniyor: bölmeyi ya da bırakmayı düşünün'
-                      : 'Başka güne ya da Sonraya taşınma sayısı'
-                  }
-                >
-                  <History className="size-3" />
-                  {task.postpone_count} kez ertelendi
-                </span>
-              )}
-              {task.priority > 0 && (
-                <span className="inline-flex items-center gap-1">
-                  <Flag className={cn('size-3 fill-current', PRIORITY_COLOR[task.priority])} />
-                  {PRIORITY_LABEL[task.priority]}
-                </span>
-              )}
-              {task.subtasks_total > 0 && (
-                <span
-                  className={cn(
-                    'inline-flex items-center gap-1 tabular-nums',
-                    task.subtasks_done === task.subtasks_total && 'text-emerald-600',
-                  )}
-                  title={`${task.subtasks_done} / ${task.subtasks_total} alt adım tamamlandı`}
-                >
-                  <ListChecks className="size-3" />
-                  {task.subtasks_done}/{task.subtasks_total}
-                </span>
-              )}
-              {task.repeat && (
-                <span className="inline-flex items-center gap-1" title="Tekrarlayan görev">
-                  <Repeat2 className="size-3" />
-                  {describeRule(ruleOf(task)!, parseKey(task.repeat_start)!)}
-                </span>
-              )}
-              {showDate &&
-                (task.plan_date ? (
-                  <Link
-                    to={`/gun/${task.plan_date}`}
-                    onClick={(e) => e.stopPropagation()}
-                    className={cn(
-                      'inline-flex items-center gap-1 hover:text-zinc-900 hover:underline',
-                      overdue && 'font-medium text-rose-600',
-                    )}
-                    title={overdue ? 'Tarihi geçmiş' : 'Güne git'}
-                  >
-                    <CalendarDays className="size-3" />
-                    {formatShortDate(parseKey(task.plan_date)!)}
-                  </Link>
-                ) : (
-                  <span className="inline-flex items-center gap-1 text-zinc-400">
-                    <CalendarDays className="size-3" />
-                    Tarihsiz
-                  </span>
-                ))}
-              {showProject && (
-                <Link
-                  to={`/projeler/${project.id}`}
-                  onClick={(e) => e.stopPropagation()}
-                  className="inline-flex items-center gap-1.5 hover:text-zinc-900 hover:underline"
-                >
-                  <span className="size-2 rounded-full" style={{ backgroundColor: project.color }} />
-                  {project.name}
-                </Link>
-              )}
-              {task.tags.map((t) => (
-                <Link
-                  key={t}
-                  to={tagHref(t)}
-                  onClick={(e) => e.stopPropagation()}
-                  className="rounded bg-zinc-100 px-1.5 text-zinc-600 hover:bg-zinc-200 hover:text-zinc-900"
-                >
-                  @{t}
-                </Link>
-              ))}
-            </span>
-          )}
+          <TaskMeta task={task} showDate={showDate} showProject={context !== 'project'} />
         </button>
 
         <div className={cn('flex shrink-0 items-center gap-1', selecting && 'invisible')}>
@@ -372,16 +196,145 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
   )
 }
 
-function TaskEditor({
+/** The small print under a task's title: time, estimate, priority, checklist, repeat, date, project, tags. */
+export function TaskMeta({
+  task,
+  showDate,
+  showProject,
+}: {
+  task: Task
+  showDate: boolean
+  showProject: boolean
+}) {
+  const { data: projects } = useProjects()
+  const project = showProject && task.project_id != null ? projects?.find((p) => p.id === task.project_id) : undefined
+  const closed = isClosed(task.status)
+  const overdue = !closed && task.plan_date != null && task.plan_date < todayKey()
+  const timeShown = task.plan_date != null && task.plan_time != null
+  const postponedShown = !closed && task.postpone_count >= POSTPONE_SHOW
+  if (
+    !showDate &&
+    !project &&
+    !timeShown &&
+    !postponedShown &&
+    !task.repeat &&
+    !task.estimate_minutes &&
+    task.priority === 0 &&
+    task.tags.length === 0 &&
+    task.subtasks_total === 0
+  )
+    return null
+
+  return (
+    <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500">
+      {timeShown && (
+        <span className="inline-flex items-center gap-1 font-medium text-zinc-700 tabular-nums">
+          <Clock className="size-3 text-zinc-400" />
+          {task.plan_time}
+        </span>
+      )}
+      {task.estimate_minutes != null && (
+        <span className="inline-flex items-center gap-1 tabular-nums" title="Tahmini süre">
+          <Hourglass className="size-3" />
+          {formatDuration(task.estimate_minutes)}
+        </span>
+      )}
+      {postponedShown && (
+        <span
+          className={cn(
+            'inline-flex items-center gap-1 tabular-nums',
+            task.postpone_count >= POSTPONE_WARN && 'font-medium text-amber-600',
+          )}
+          title={
+            task.postpone_count >= POSTPONE_WARN
+              ? 'Sık erteleniyor: bölmeyi ya da bırakmayı düşünün'
+              : 'Başka güne ya da Sonraya taşınma sayısı'
+          }
+        >
+          <History className="size-3" />
+          {task.postpone_count} kez ertelendi
+        </span>
+      )}
+      {task.priority > 0 && (
+        <span className="inline-flex items-center gap-1">
+          <Flag className={cn('size-3 fill-current', PRIORITY_COLOR[task.priority])} />
+          {PRIORITY_LABEL[task.priority]}
+        </span>
+      )}
+      {task.subtasks_total > 0 && (
+        <span
+          className={cn(
+            'inline-flex items-center gap-1 tabular-nums',
+            task.subtasks_done === task.subtasks_total && 'text-emerald-600',
+          )}
+          title={`${task.subtasks_done} / ${task.subtasks_total} alt adım tamamlandı`}
+        >
+          <ListChecks className="size-3" />
+          {task.subtasks_done}/{task.subtasks_total}
+        </span>
+      )}
+      {task.repeat && (
+        <span className="inline-flex items-center gap-1" title="Tekrarlayan görev">
+          <Repeat2 className="size-3" />
+          {describeRule(ruleOf(task)!, parseKey(task.repeat_start)!)}
+        </span>
+      )}
+      {showDate &&
+        (task.plan_date ? (
+          <Link
+            to={`/gun/${task.plan_date}`}
+            onClick={(e) => e.stopPropagation()}
+            className={cn(
+              'inline-flex items-center gap-1 hover:text-zinc-900 hover:underline',
+              overdue && 'font-medium text-rose-600',
+            )}
+            title={overdue ? 'Tarihi geçmiş' : 'Güne git'}
+          >
+            <CalendarDays className="size-3" />
+            {formatShortDate(parseKey(task.plan_date)!)}
+          </Link>
+        ) : (
+          <span className="inline-flex items-center gap-1 text-zinc-400">
+            <CalendarDays className="size-3" />
+            Tarihsiz
+          </span>
+        ))}
+      {project && (
+        <Link
+          to={`/projeler/${project.id}`}
+          onClick={(e) => e.stopPropagation()}
+          className="inline-flex items-center gap-1.5 hover:text-zinc-900 hover:underline"
+        >
+          <span className="size-2 rounded-full" style={{ backgroundColor: project.color }} />
+          {project.name}
+        </Link>
+      )}
+      {task.tags.map((t) => (
+        <Link
+          key={t}
+          to={tagHref(t)}
+          onClick={(e) => e.stopPropagation()}
+          className="rounded bg-zinc-100 px-1.5 text-zinc-600 hover:bg-zinc-200 hover:text-zinc-900"
+        >
+          @{t}
+        </Link>
+      ))}
+    </span>
+  )
+}
+
+export function TaskEditor({
   task,
   save,
   saveUndo,
   onClose,
+  className = 'pr-4 pb-4 pl-[46px]',
 }: {
   task: Task
   save: (p: TaskPatch) => void
   saveUndo: (p: TaskPatch, message: string) => void
   onClose: () => void
+  className?: string
 }) {
   const [title, setTitle] = useState(task.title)
   const [description, setDescription] = useState(task.description)
@@ -442,7 +395,7 @@ function TaskEditor({
 
   return (
     <div
-      className="space-y-4 pr-4 pb-4 pl-[46px]"
+      className={cn('space-y-4', className)}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
           e.stopPropagation()
