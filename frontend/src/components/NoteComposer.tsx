@@ -23,10 +23,23 @@ function readDraft(): MemoInput {
 export const hasDraft = () => readDraft().body.trim() !== ''
 
 /** The box for writing a new note, or editing `memo`. The date is set by itself. */
-export default function NoteComposer({ memo, onClose }: { memo?: Memo; onClose: () => void }) {
+export default function NoteComposer({
+  memo,
+  projectId: preset = null,
+  onClose,
+}: {
+  memo?: Memo
+  /** Project a new note starts with. */
+  projectId?: number | null
+  onClose: () => void
+}) {
   const { data: projects } = useProjects()
   const save = useSaveMemo()
-  const [draft, setDraft] = useState<MemoInput>(() => memo ?? readDraft())
+  const [draft, setDraft] = useState<MemoInput>(() => {
+    if (memo) return memo
+    const saved = readDraft()
+    return saved.body.trim() ? saved : { body: '', project_id: preset }
+  })
   const area = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {

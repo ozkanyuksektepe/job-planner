@@ -127,7 +127,7 @@ export default function SearchPage() {
                 {data.notes.length + data.memos.length > 0 && (
                   <ResultGroup title="Notlar" count={data.notes.length + data.memos.length}>
                     {data.memos.map((m) => (
-                      <ResultLink key={`memo-${m.id}`} to={`/notlar?not=${m.id}`} align="start">
+                      <ResultLink key={`memo-${m.id}`} to={`/notlar/liste?not=${m.id}`} align="start">
                         <NotebookPen className="mt-0.5 size-4 shrink-0 text-zinc-400" />
                         <span className="min-w-0 flex-1">
                           <span className="mb-1 block text-xs font-medium text-zinc-500">

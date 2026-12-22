@@ -1,38 +1,26 @@
-import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
-import { NotebookPen, Plus } from 'lucide-react'
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { ChevronRight, NotebookPen, Plus } from 'lucide-react'
 import Layout from '../components/Layout'
-import MemoCard from '../components/MemoCard'
 import NoteComposer, { hasDraft } from '../components/NoteComposer'
-import { Button, cn, EmptyState, Page, PageHeader, Spinner } from '../components/ui'
-import type { DayNote, Memo } from '../lib/api'
-import { useMemos, useNotes } from '../lib/hooks'
-import { renderMarkdown } from '../lib/markdown'
-import { formatLongDate, formatWeekday, parseKey, relativeDayLabel } from '../lib/dates'
+import NoteSortSelect from '../components/NoteSortSelect'
+import { Button, EmptyState, Page, PageHeader, SectionLabel, Spinner } from '../components/ui'
+import type { Project } from '../lib/api'
+import { plainText } from '../lib/markdown'
+import { sortNotes, useNoteEntries, useNoteSort, type NoteEntry } from '../lib/notes'
+import { formatLongDate, parseKey } from '../lib/dates'
 
-type Entry = { date: string; memo: Memo } | { date: string; memo?: undefined; day: DayNote }
+const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-3'
 
-/** All notes, newest day first: the ones added here and the day pages' "note of the day". */
+/** Overview: a square per project, then a small square per note. Both open the note list. */
 export default function NotesPage() {
-  const { data: notes } = useNotes()
-  const { data: memos } = useMemos()
+  const { entries, projects } = useNoteEntries()
+  const [sort, setSort] = useNoteSort()
   const [adding, setAdding] = useState(hasDraft)
 
-  // Within a day the added notes (newest first) come before the day's note.
-  const entries: Entry[] | undefined =
-    notes &&
-    memos &&
-    [...memos.map((memo) => ({ date: memo.date, memo })), ...notes.map((day) => ({ date: day.date, day }))].sort(
-      (a, b) => b.date.localeCompare(a.date),
-    )
-
-  // Opened as /notlar?not=ID (from search): bring that note into view.
-  const [params] = useSearchParams()
-  const target = params.get('not')
-  const loaded = !!entries
-  useEffect(() => {
-    if (loaded && target) document.getElementById(`not-${target}`)?.scrollIntoView({ block: 'center' })
-  }, [loaded, target])
+  const count = (p: Project) => entries?.filter((e) => e.memo?.project_id === p.id).length ?? 0
+  // Archived projects stay only while they hold notes.
+  const squares = projects.filter((p) => !p.archived || count(p) > 0)
 
   const addButton = (
     <Button variant="primary" icon={Plus} onClick={() => setAdding(true)}>
@@ -42,80 +30,94 @@ export default function NotesPage() {
 
   return (
     <Layout active="notes">
-      <Page>
-        <PageHeader
-          title="Notlar"
-          description="Buradan eklediğiniz notlar ve günlere yazdığınız notlar."
-          actions={!adding && addButton}
-        />
+      <Page wide>
+        <PageHeader title="Notlar" actions={!adding && addButton} />
 
         {adding && (
-          <div className="mb-6">
+          <div className="mb-8">
             <NoteComposer onClose={() => setAdding(false)} />
           </div>
         )}
 
         {!entries ? (
           <Spinner />
-        ) : entries.length === 0 ? (
-          !adding && (
-            <EmptyState icon={NotebookPen} title="Henüz not yok" action={addButton}>
-              Buradan ya da bir günün sayfasındaki “Günün notu” alanından yazdıklarınız burada, yeniden eskiye
-              listelenir.
-            </EmptyState>
-          )
         ) : (
-          <ol className="relative space-y-3 before:absolute before:top-3 before:bottom-3 before:left-[7px] before:w-px before:bg-zinc-200">
-            {entries.map((e) => (
-              <li
-                key={e.memo ? e.memo.id : e.date}
-                id={e.memo ? `not-${e.memo.id}` : undefined}
-                className="relative pl-8"
-              >
-                <span className="absolute top-5 left-[3px] size-[9px] rounded-full border-2 border-white bg-zinc-300 ring-1 ring-zinc-200" />
-                {e.memo ? <MemoCard memo={e.memo} header={<DayHeading date={e.date} />} /> : <DayCard note={e.day} />}
-              </li>
-            ))}
-          </ol>
+          <div className="space-y-8">
+            {squares.length > 0 && (
+              <section>
+                <SectionLabel className="mb-3">Projeler</SectionLabel>
+                <ul className={GRID}>
+                  {squares.map((p) => (
+                    <li key={p.id}>
+                      <Link
+                        to={`/notlar/liste?proje=${p.id}`}
+                        className="flex aspect-square flex-col justify-between rounded-xl p-4 text-on-color shadow-card transition hover:-translate-y-0.5 hover:shadow-pop"
+                        style={{ backgroundColor: p.color }}
+                      >
+                        <span className="line-clamp-3 text-base font-semibold break-words">{p.name}</span>
+                        <span className="text-xs font-medium opacity-80">{count(p)} not</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            {entries.length > 0 ? (
+              <section>
+                <div className="mb-3 flex flex-wrap items-center gap-3">
+                  <SectionLabel className="mr-auto">Notlar</SectionLabel>
+                  <Link
+                    to="/notlar/liste"
+                    className="inline-flex items-center gap-0.5 text-xs font-medium text-zinc-500 hover:text-zinc-900"
+                  >
+                    Tümünü oku <ChevronRight className="size-3.5" />
+                  </Link>
+                  <NoteSortSelect value={sort} onChange={setSort} />
+                </div>
+                <ul className={GRID}>
+                  {sortNotes(entries, sort, projects).map((e) => (
+                    <li key={e.memo ? e.memo.id : e.date}>
+                      <NoteSquare entry={e} project={projects.find((p) => p.id === e.memo?.project_id)} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : (
+              !adding && (
+                <EmptyState icon={NotebookPen} title="Henüz not yok" action={addButton}>
+                  Buradan ya da bir günün sayfasındaki “Günün notu” alanından yazdıklarınız burada görünür.
+                </EmptyState>
+              )
+            )}
+          </div>
         )}
       </Page>
     </Layout>
   )
 }
 
-function DayHeading({ date }: { date: string }) {
-  const d = parseKey(date)!
-  const rel = relativeDayLabel(d)
-  return (
-    <span className="flex items-baseline gap-2">
-      <span className="font-semibold text-zinc-900">{formatLongDate(d)}</span>
-      <span className="text-zinc-400 capitalize">{formatWeekday(d)}</span>
-      {rel && <span className="rounded-md bg-zinc-100 px-1.5 py-0.5 text-[11px] font-semibold text-zinc-600">{rel}</span>}
-    </span>
-  )
-}
+function NoteSquare({ entry, project }: { entry: NoteEntry; project?: Project }) {
+  const body = entry.memo ? entry.memo.body : entry.day.body
+  const [first, ...rest] = body.trim().split('\n')
+  const excerpt = plainText(rest.join('\n'))
 
-/** A day's note; it is edited on the day's page. */
-function DayCard({ note }: { note: DayNote }) {
   return (
     <Link
-      to={`/gun/${note.date}#gunun-notu`}
-      className="block rounded-xl border border-zinc-200/80 bg-white px-5 py-4 shadow-card transition hover:border-zinc-300 hover:shadow-pop"
+      to={entry.memo ? `/notlar/liste?not=${entry.memo.id}` : `/notlar/liste?gun=${entry.date}`}
+      className="flex aspect-square flex-col gap-1.5 overflow-hidden rounded-xl border border-zinc-200/80 bg-white p-3.5 shadow-card transition hover:border-zinc-300 hover:shadow-pop"
+      style={project && { borderTop: `3px solid ${project.color}` }}
     >
-      <div className="mb-2 flex min-h-7 flex-wrap items-center gap-2 text-[13px]">
-        <DayHeading date={note.date} />
-        <span className="ml-auto text-[11px] font-medium text-zinc-400">Günün notu</span>
-      </div>
-      <div
-        className={cn(
-          'md max-h-40 overflow-hidden text-zinc-600',
-          // long notes fade out at the cut instead of ending mid-line
-          (note.body.length > 360 || note.body.split('\n').length > 6) &&
-            '[mask-image:linear-gradient(to_bottom,black_70%,transparent)]',
-        )}
-      >
-        {renderMarkdown(note.body, { plainLinks: true })}
-      </div>
+      <span className="line-clamp-2 shrink-0 text-[13px] font-semibold break-words text-zinc-900">
+        {plainText(first) || 'Not'}
+      </span>
+      <span className="min-h-0 flex-1 overflow-hidden text-xs leading-relaxed break-words text-zinc-500 [mask-image:linear-gradient(to_bottom,black_60%,transparent)]">
+        {excerpt}
+      </span>
+      <span className="shrink-0 truncate text-[11px] text-zinc-400">
+        {formatLongDate(parseKey(entry.date)!)}
+        {project ? ` · ${project.name}` : entry.day ? ' · Günün notu' : ''}
+      </span>
     </Link>
   )
 }

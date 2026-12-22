@@ -314,7 +314,7 @@ function Palette({ onNewProject }: { onNewProject: () => void }) {
         label: <span className="truncate">{plainText(m.body.split('\n')[0])}</span>,
         icon: NotebookPen,
         hint: <span className="text-xs text-zinc-400">{formatShortDate(parseKey(m.date)!)}</span>,
-        run: go(`/notlar?not=${m.id}`),
+        run: go(`/notlar/liste?not=${m.id}`),
       })
     }
 

@@ -19,6 +19,7 @@ import ReviewPage from './pages/ReviewPage'
 import ProjectsPage from './pages/ProjectsPage'
 import ProjectPage from './pages/ProjectPage'
 import NotesPage from './pages/NotesPage'
+import NoteListPage from './pages/NoteListPage'
 import SearchPage from './pages/SearchPage'
 import StatsPage from './pages/StatsPage'
 import BackupPage from './pages/BackupPage'
@@ -61,6 +62,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/projeler" element={<ProjectsPage />} />
           <Route path="/projeler/:id" element={<ProjectPage />} />
           <Route path="/notlar" element={<NotesPage />} />
+          <Route path="/notlar/liste" element={<NoteListPage />} />
           <Route path="/ara" element={<SearchPage />} />
           <Route path="/istatistik" element={<StatsPage />} />
           <Route path="/yedek" element={<BackupPage />} />
