@@ -14,6 +14,22 @@ func (a *API) listTags(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, tags)
 }
 
+// createTag: POST /api/tags {"name": "..."} → {tag, total, open}; an existing tag is returned.
+func (a *API) createTag(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Name string `json:"name"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	t, err := a.store.CreateTag(r.Context(), in.Name)
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, t)
+}
+
 // renameTag: PATCH /api/tags/{tag} {"name": "..."} renames (or merges into) another tag
 // everywhere → {"changed": N}.
 func (a *API) renameTag(w http.ResponseWriter, r *http.Request) {

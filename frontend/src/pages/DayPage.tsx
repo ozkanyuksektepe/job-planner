@@ -1,13 +1,12 @@
 import { useEffect } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, NotebookText } from 'lucide-react'
 import Layout from '../components/Layout'
 import DayTasks from '../components/DayTasks'
-import DayMemos from '../components/DayMemos'
 import DayNote from '../components/DayNote'
 import WeekStrip from '../components/WeekStrip'
 import { QUICK_ADD_ID } from '../components/QuickAdd'
-import { cn, Page, PageHeader } from '../components/ui'
+import { buttonClass, cn, Page, PageHeader } from '../components/ui'
 import {
   addDays,
   formatLongDate,
@@ -115,10 +114,15 @@ export default function DayPage() {
         </div>
 
         <DayTasks key={key} date={key} aside={
-            <>
+            <div>
+              <div className="mb-2 flex justify-end">
+                <Link to="/notlar" className={buttonClass('secondary', 'sm')}>
+                  <NotebookText className="size-3.5" />
+                  Notlara git
+                </Link>
+              </div>
               <DayNote date={key} />
-              <DayMemos date={key} />
-            </>
+            </div>
           } />
       </Page>
     </Layout>

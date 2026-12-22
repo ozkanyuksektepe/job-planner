@@ -21,7 +21,12 @@ export default function Modal({
   useEffect(() => {
     const d = ref.current
     if (!d) return
-    if (open && !d.open) d.showModal()
+    if (open && !d.open) {
+      d.showModal()
+      // showModal focuses the close button, and React's autoFocus ran while the dialog was still
+      // hidden: start in the form's first text field instead.
+      d.querySelector<HTMLInputElement>('form input:not([type]), form input[type="text"]')?.focus()
+    }
     if (!open && d.open) d.close()
   }, [open])
 

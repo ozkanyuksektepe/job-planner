@@ -122,3 +122,42 @@ func TestTags(t *testing.T) {
 		t.Fatalf("unknown tag: %v", err)
 	}
 }
+
+func TestCreatedTags(t *testing.T) {
+	ctx := context.Background()
+	s := newTestStore(t)
+	for range 2 { // the second time returns the same tag
+		if c, err := s.CreateTag(ctx, "@Telefon"); err != nil || c != (TagCount{Tag: "telefon"}) {
+			t.Fatalf("create: %+v %v", c, err)
+		}
+	}
+	if _, err := s.CreateTag(ctx, "a,b"); err == nil {
+		t.Fatal("invalid tag accepted")
+	}
+	// Stays listed after its only task is gone.
+	task, err := s.CreateTask(ctx, NewTask{Title: "Ara", Tags: []string{"telefon"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := s.ListTags(ctx); len(l) != 1 || l[0].Total != 1 || l[0].Open != 1 {
+		t.Fatalf("in use: %+v", l)
+	}
+	if err := s.DeleteTask(ctx, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := s.ListTags(ctx); err != nil || len(l) != 1 || l[0].Total != 0 {
+		t.Fatalf("unused: %+v %v", l, err)
+	}
+	if _, err := s.RenameTag(ctx, "telefon", "arama"); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := s.ListTags(ctx); len(l) != 1 || l[0].Tag != "arama" {
+		t.Fatalf("renamed: %+v", l)
+	}
+	if _, err := s.RenameTag(ctx, "arama", ""); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := s.ListTags(ctx); len(l) != 0 {
+		t.Fatalf("removed: %+v", l)
+	}
+}

@@ -48,7 +48,7 @@ export type Task = {
   tags: string[]
 }
 
-/** A tag in use, with how many tasks carry it and how many of those are open. */
+/** A tag (in use, or created on the tags page), with how many tasks carry it and how many of those are open. */
 export type TagCount = { tag: string; total: number; open: number }
 
 /** A deleted task, restorable for `days` days after deleted_at. */
@@ -262,6 +262,8 @@ export const api = {
     request<Task>(`/api/tasks/${id}/repeat`, { method: 'PUT', body: JSON.stringify(rule ?? { repeat: null }) }),
 
   tags: () => request<TagCount[]>('/api/tags'),
+  createTag: (name: string) =>
+    request<TagCount>('/api/tags', { method: 'POST', body: JSON.stringify({ name }) }),
   renameTag: (tag: string, name: string) =>
     request<{ changed: number }>(`/api/tags/${encodeURIComponent(tag)}`, {
       method: 'PATCH',

@@ -37,6 +37,7 @@ func (a *API) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/subtasks/{id}", a.deleteSubtask)
 
 	mux.HandleFunc("GET /api/tags", a.listTags)
+	mux.HandleFunc("POST /api/tags", a.createTag)
 	mux.HandleFunc("PATCH /api/tags/{tag}", a.renameTag)
 	mux.HandleFunc("DELETE /api/tags/{tag}", a.deleteTag)
 

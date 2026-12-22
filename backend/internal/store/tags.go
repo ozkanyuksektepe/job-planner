@@ -90,12 +90,30 @@ type TagCount struct {
 	Open  int    `json:"open"`
 }
 
-// ListTags returns every tag in use, by name.
+// CreateTag adds a tag that stays listed without any task. An existing one is returned as is.
+func (s *Store) CreateTag(ctx context.Context, name string) (TagCount, error) {
+	tag := NormalizeTag(name)
+	if tag == "" {
+		return TagCount{}, &ValidationError{"invalid tag name (letters, digits, - _ . up to 32)"}
+	}
+	if _, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO tags (tag, created_at) VALUES (?, ?)`, tag, nowUTC()); err != nil {
+		return TagCount{}, err
+	}
+	c := TagCount{Tag: tag}
+	err := s.db.QueryRowContext(ctx, `
+		SELECT COUNT(*), COALESCE(SUM(t.status IN ('draft', 'approved', 'in_progress')), 0)
+		FROM task_tags tt JOIN tasks t ON t.id = tt.task_id WHERE tt.tag = ?`, tag).Scan(&c.Total, &c.Open)
+	return c, err
+}
+
+// ListTags returns every tag in use or created on its own, by name.
 func (s *Store) ListTags(ctx context.Context) ([]TagCount, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT tt.tag, COUNT(*), SUM(t.status IN ('draft', 'approved', 'in_progress'))
-		FROM task_tags tt JOIN tasks t ON t.id = tt.task_id
-		GROUP BY tt.tag ORDER BY tt.tag`)
+		SELECT n.tag, COUNT(t.id), COALESCE(SUM(t.status IN ('draft', 'approved', 'in_progress')), 0)
+		FROM (SELECT tag FROM tags UNION SELECT tag FROM task_tags) n
+		LEFT JOIN task_tags tt ON tt.tag = n.tag
+		LEFT JOIN tasks t ON t.id = tt.task_id
+		GROUP BY n.tag ORDER BY n.tag`)
 	if err != nil {
 		return nil, err
 	}
@@ -133,8 +151,23 @@ func (s *Store) RenameTag(ctx context.Context, from, to string) (int64, error) {
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM task_tags WHERE tag = ?`, from).Scan(&n); err != nil {
 		return 0, err
 	}
-	if n == 0 {
+	var created bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM tags WHERE tag = ?)`, from).Scan(&created); err != nil {
+		return 0, err
+	}
+	if n == 0 && !created {
 		return 0, ErrNotFound
+	}
+	if created && to != from {
+		if to != "" {
+			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO tags (tag, created_at)
+				SELECT ?, created_at FROM tags WHERE tag = ?`, to, from); err != nil {
+				return 0, err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM tags WHERE tag = ?`, from); err != nil {
+			return 0, err
+		}
 	}
 	if to != "" && to != from {
 		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO task_tags (task_id, tag)

@@ -239,6 +239,14 @@ export function useTags() {
   return useQuery({ queryKey: qk.tags, queryFn: api.tags })
 }
 
+export function useCreateTag() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (name: string) => api.createTag(name),
+    onSettled: () => qc.invalidateQueries({ queryKey: qk.tags }),
+  })
+}
+
 export function useTagTasks(tag: string) {
   return useQuery({ queryKey: qk.tasks({ tag }), queryFn: () => api.tasks({ tag }) })
 }
