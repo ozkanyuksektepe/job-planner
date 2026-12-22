@@ -75,3 +75,32 @@ func (a *API) setRepeat(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, t)
 }
+
+// seriesState: GET /api/tasks/{id}/series → {changed: [field], upcoming}
+func (a *API) seriesState(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	st, err := a.store.GetSeriesState(r.Context(), id)
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
+}
+
+// applyToSeries: POST /api/tasks/{id}/series → {updated}: the later occurrences take over
+// what was changed in this one.
+func (a *API) applyToSeries(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	n, err := a.store.ApplyToSeries(r.Context(), id)
+	if err != nil {
+		handleErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"updated": n})
+}

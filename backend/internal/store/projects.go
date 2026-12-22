@@ -6,6 +6,7 @@ import (
 	"errors"
 	"regexp"
 	"strings"
+	"time"
 )
 
 type ProjectStats struct {
@@ -129,6 +130,7 @@ func (s *Store) UpdateProject(ctx context.Context, id int64, patch ProjectPatch)
 	if patch.Color != nil {
 		p.Color = *patch.Color
 	}
+	archiving := patch.Archived != nil && *patch.Archived && !p.Archived
 	if patch.Archived != nil {
 		p.Archived = *patch.Archived
 	}
@@ -143,6 +145,11 @@ func (s *Store) UpdateProject(ctx context.Context, id int64, patch ProjectPatch)
 		p.Name, p.Description, p.Color, p.Archived, p.DueDate, nowUTC(), id)
 	if err != nil {
 		return Project{}, err
+	}
+	if archiving {
+		if err := pauseSeries(ctx, tx, id, time.Now().Format(DateLayout)); err != nil {
+			return Project{}, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return Project{}, err

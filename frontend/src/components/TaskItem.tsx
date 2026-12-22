@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import type { RepeatRule, Task, TaskPatch, TaskStatus } from '../lib/api'
 import RepeatField from './RepeatField'
+import SeriesBar from './SeriesBar'
 import TagInput from './TagInput'
 import DateInput from './DateInput'
 import { tagHref } from '../lib/tags'
@@ -573,6 +574,7 @@ export function TaskEditor({
         </div>
         <RepeatField task={task} onChange={(repeat) => changeRepeat(repeat)} pending={setRepeat.isPending} />
       </div>
+      <SeriesBar task={task} />
 
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" icon={CalendarArrowUp} onClick={() => saveUndo({ plan_date: move.to }, move.done)}>

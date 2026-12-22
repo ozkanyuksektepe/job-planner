@@ -45,6 +45,9 @@ export const qk = {
   review: (from: string, to: string) => ['review', from, to] as const,
   reviewAll: ['review'] as const,
   subtasks: (taskId: number) => ['subtasks', taskId] as const,
+  subtasksAll: ['subtasks'] as const,
+  series: (taskId: number) => ['series', taskId] as const,
+  seriesAll: ['series'] as const,
   templates: ['templates'] as const,
   tags: ['tags'] as const,
 }
@@ -228,6 +231,7 @@ function useInvalidateAll() {
       qc.invalidateQueries({ queryKey: qk.trash }),
       qc.invalidateQueries({ queryKey: qk.reviewAll }),
       qc.invalidateQueries({ queryKey: qk.tags }),
+      qc.invalidateQueries({ queryKey: qk.seriesAll }),
       qc.invalidateQueries({ queryKey: qk.memos }),
       qc.invalidateQueries({ queryKey: qk.topics }),
     ])
@@ -459,7 +463,11 @@ export function useSubtaskActions(taskId: number) {
       }
     },
     onSettled: () =>
-      Promise.all([qc.invalidateQueries({ queryKey: key }), qc.invalidateQueries({ queryKey: qk.tasksAll })]),
+      Promise.all([
+        qc.invalidateQueries({ queryKey: key }),
+        qc.invalidateQueries({ queryKey: qk.tasksAll }),
+        qc.invalidateQueries({ queryKey: qk.seriesAll }),
+      ]),
   }
 
   const add = useMutation({
@@ -498,6 +506,26 @@ export function useSetRepeat() {
     mutationFn: ({ id, rule }: { id: number; rule: RepeatRule | null }) => api.setRepeat(id, rule),
     meta: SHOWS_OWN_ERROR,
     onSettled: invalidate,
+  })
+}
+
+/** What differs between an occurrence and its series. */
+export function useSeriesState(taskId: number, enabled: boolean) {
+  return useQuery({ queryKey: qk.series(taskId), queryFn: () => api.seriesState(taskId), enabled })
+}
+
+/** Makes the later occurrences of a task's series take over its changes. */
+export function useApplyToSeries() {
+  const qc = useQueryClient()
+  const invalidate = useInvalidateAll()
+  return useMutation({
+    mutationFn: async (id: number) => {
+      // The click also saves the field that was being typed in: let that (and any other save
+      // under way) arrive first. This mutation itself counts as one.
+      for (let i = 0; i < 60 && qc.isMutating() > 1; i++) await new Promise((r) => setTimeout(r, 50))
+      return api.applyToSeries(id)
+    },
+    onSettled: () => Promise.all([invalidate(), qc.invalidateQueries({ queryKey: qk.subtasksAll })]),
   })
 }
 

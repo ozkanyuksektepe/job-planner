@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"encoding/json"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -128,6 +130,8 @@ type Recurrence struct {
 	Weekdays         []int    `json:"weekdays"`
 	MonthWeek        *int     `json:"month_week"`
 	Tags             []string `json:"tags"`
+	Subtasks         []string `json:"subtasks"`
+	SkipDays         []string `json:"skip_days"` // see pauseSeries
 }
 
 func (r Recurrence) rule() RepeatRule {
@@ -228,6 +232,14 @@ func (s *Store) SetRepeatRule(ctx context.Context, id int64, rule RepeatRule) (T
 		return Task{}, &ValidationError{"an undated task cannot repeat"}
 	}
 	now := nowUTC()
+	subs, err := listSubtasks(ctx, tx, id)
+	if err != nil {
+		return Task{}, err
+	}
+	sj, err := jsonText(subtaskTitles(subs))
+	if err != nil {
+		return Task{}, err
+	}
 
 	if t.RecurrenceID != nil {
 		day := ""
@@ -248,21 +260,21 @@ func (s *Store) SetRepeatRule(ctx context.Context, id int64, rule RepeatRule) (T
 		if _, err := tx.ExecContext(ctx, `UPDATE recurrences SET freq = ?, interval = ?, weekdays = ?, month_week = ?,
 			start_date = ?, generated_through = ?,
 			project_id = ?, title = ?, description = ?, priority = ?, plan_time = ?, estimate_minutes = ?,
-			tags = ?, updated_at = ? WHERE id = ?`,
+			tags = ?, subtasks = ?, skip_days = '[]', updated_at = ? WHERE id = ?`,
 			freq, rule.Interval, wd, rule.MonthWeek,
 			*t.PlanDate, *t.PlanDate, t.ProjectID, t.Title, t.Description, t.Priority, t.PlanTime, t.Estimate,
-			joinTags(t.Tags), now,
+			joinTags(t.Tags), sj, now,
 			*t.RecurrenceID); err != nil {
 			return Task{}, err
 		}
 	case freq != "":
 		res, err := tx.ExecContext(ctx, `INSERT INTO recurrences (freq, interval, weekdays, month_week,
 			start_date, generated_through,
-			project_id, title, description, priority, plan_time, estimate_minutes, tags, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			project_id, title, description, priority, plan_time, estimate_minutes, tags, subtasks, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			freq, rule.Interval, wd, rule.MonthWeek,
 			*t.PlanDate, *t.PlanDate, t.ProjectID, t.Title, t.Description, t.Priority, t.PlanTime, t.Estimate,
-			joinTags(t.Tags), now, now)
+			joinTags(t.Tags), sj, now, now)
 		if err != nil {
 			return Task{}, err
 		}
@@ -285,17 +297,20 @@ func (s *Store) SetRepeatRule(ctx context.Context, id int64, rule RepeatRule) (T
 // keep. Ones the user changed (text, checklist, day…) are moved to the trash; the rest are
 // plain copies of the template and are simply deleted.
 func removeUpcoming(ctx context.Context, q querier, seriesID, keep int64, day string) error {
-	r, err := scanRecurrence(q.QueryRowContext(ctx, `SELECT `+recurrenceColumns+` FROM recurrences WHERE id = ?`, seriesID))
+	r, err := getRecurrence(ctx, q, seriesID)
 	if err != nil {
 		return err
 	}
-	upcoming, err := queryTasks(ctx, q, `recurrence_id = ? AND id != ?
-		AND plan_date > ? AND status IN ('draft', 'approved')`, seriesID, keep, day)
+	upcoming, err := upcomingOf(ctx, q, seriesID, keep, day)
 	if err != nil {
 		return err
 	}
 	for _, t := range upcoming {
-		if changedByUser(t, r) {
+		changed, err := changedByUser(ctx, q, t, r)
+		if err != nil {
+			return err
+		}
+		if changed {
 			err = trashTask(ctx, q, t.ID)
 		} else {
 			_, err = q.ExecContext(ctx, `DELETE FROM tasks WHERE id = ?`, t.ID)
@@ -308,10 +323,14 @@ func removeUpcoming(ctx context.Context, q querier, seriesID, keep int64, day st
 }
 
 // changedByUser reports whether an occurrence differs from what its series created.
-func changedByUser(t Task, r Recurrence) bool {
-	return t.Title != r.Title || t.Description != r.Description || t.Priority != r.Priority ||
-		!samePtr(t.ProjectID, r.ProjectID) || !samePtr(t.PlanTime, r.PlanTime) || !samePtr(t.Estimate, r.Estimate) ||
-		joinTags(t.Tags) != joinTags(r.Tags) || t.SubtasksTotal > 0 || t.PostponeCount > 0
+func changedByUser(ctx context.Context, q querier, t Task, r Recurrence) (bool, error) {
+	subs, err := listSubtasks(ctx, q, t.ID)
+	if err != nil {
+		return false, err
+	}
+	moved := t.PlanDate == nil || !occurs(r.rule(), parseDay(r.StartDate), parseDay(*t.PlanDate))
+	return moved || t.PostponeCount > 0 || t.SubtasksDone > 0 ||
+		len(seriesDiff(t, subtaskTitles(subs), r)) > 0, nil
 }
 
 func samePtr[T comparable](a, b *T) bool {
@@ -325,7 +344,7 @@ func samePtr[T comparable](a, b *T) bool {
 // (at most MaxRepeatAhead days after today). Occurrences are never created before today:
 // days the app was not opened are skipped rather than piling up as overdue tasks. Each day
 // is generated once, so a deleted or moved occurrence does not come back. New occurrences
-// are approved and go to the bottom of their day.
+// are approved and go to the bottom of their day. Series of an archived project are paused.
 func (s *Store) GenerateRecurring(ctx context.Context, today, through string) error {
 	if err := validDate(today); err != nil {
 		return err
@@ -343,7 +362,8 @@ func (s *Store) GenerateRecurring(ctx context.Context, today, through string) er
 	}
 	defer tx.Rollback()
 
-	rows, err := tx.QueryContext(ctx, `SELECT `+recurrenceColumns+` FROM recurrences WHERE generated_through < ?`, through)
+	rows, err := tx.QueryContext(ctx, `SELECT `+recurrenceColumns+` FROM recurrences WHERE generated_through < ?
+		AND NOT EXISTS (SELECT 1 FROM projects p WHERE p.id = recurrences.project_id AND p.archived)`, through)
 	if err != nil {
 		return err
 	}
@@ -378,6 +398,9 @@ func (s *Store) GenerateRecurring(ctx context.Context, today, through string) er
 				continue
 			}
 			day := d.Format(DateLayout)
+			if slices.Contains(r.SkipDays, day) {
+				continue
+			}
 			// After a rule change the days ahead are generated anew; one whose occurrence was
 			// already started or closed (and so was kept) must not get a second one.
 			var kept bool
@@ -399,14 +422,15 @@ func (s *Store) GenerateRecurring(ctx context.Context, today, through string) er
 			if err != nil {
 				return err
 			}
-			if len(r.Tags) > 0 {
-				tid, err := res.LastInsertId()
-				if err != nil {
-					return err
-				}
-				if err := setTaskTags(ctx, tx, tid, r.Tags); err != nil {
-					return err
-				}
+			tid, err := res.LastInsertId()
+			if err != nil {
+				return err
+			}
+			if err := setTaskTags(ctx, tx, tid, r.Tags); err != nil {
+				return err
+			}
+			if err := addSubtasks(ctx, tx, tid, r.Subtasks, nil); err != nil {
+				return err
 			}
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE recurrences SET generated_through = ? WHERE id = ?`,
@@ -418,16 +442,22 @@ func (s *Store) GenerateRecurring(ctx context.Context, today, through string) er
 }
 
 const recurrenceColumns = `id, freq, start_date, generated_through, project_id, title, description,
-	priority, plan_time, estimate_minutes, interval, weekdays, month_week, tags`
+	priority, plan_time, estimate_minutes, interval, weekdays, month_week, tags, subtasks, skip_days`
 
 func scanRecurrence(row interface{ Scan(...any) error }) (Recurrence, error) {
 	var r Recurrence
-	var wd, tags string
+	var wd, tags, subs, skip string
 	err := row.Scan(&r.ID, &r.Freq, &r.StartDate, &r.GeneratedThrough, &r.ProjectID, &r.Title,
-		&r.Description, &r.Priority, &r.PlanTime, &r.Estimate, &r.Interval, &wd, &r.MonthWeek, &tags)
+		&r.Description, &r.Priority, &r.PlanTime, &r.Estimate, &r.Interval, &wd, &r.MonthWeek, &tags, &subs, &skip)
+	if err != nil {
+		return r, err
+	}
 	r.Weekdays = parseWeekdays(wd)
 	r.Tags = splitTags(tags)
-	return r, err
+	if err := json.Unmarshal([]byte(subs), &r.Subtasks); err != nil {
+		return r, err
+	}
+	return r, json.Unmarshal([]byte(skip), &r.SkipDays)
 }
 
 // ListRecurrences returns every series, oldest first.

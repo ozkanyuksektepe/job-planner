@@ -73,6 +73,18 @@ export type Subtask = {
   created_at: string
 }
 
+export type SeriesField =
+  | 'title'
+  | 'description'
+  | 'subtasks'
+  | 'tags'
+  | 'priority'
+  | 'project_id'
+  | 'plan_time'
+  | 'estimate_minutes'
+/** How an occurrence differs from its series, and how many later ones were not started yet. */
+export type SeriesState = { changed: SeriesField[]; upcoming: number }
+
 export type Repeat = 'daily' | 'weekdays' | 'weekly' | 'monthly'
 
 /**
@@ -271,6 +283,8 @@ export const api = {
   updateSubtask: (id: number, patch: { title?: string; done?: boolean }) =>
     request<Subtask>(`/api/subtasks/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   deleteSubtask: (id: number) => request<void>(`/api/subtasks/${id}`, { method: 'DELETE' }),
+  seriesState: (id: number) => request<SeriesState>(`/api/tasks/${id}/series`),
+  applyToSeries: (id: number) => request<{ updated: number }>(`/api/tasks/${id}/series`, { method: 'POST' }),
   setRepeat: (id: number, rule: RepeatRule | null) =>
     request<Task>(`/api/tasks/${id}/repeat`, { method: 'PUT', body: JSON.stringify(rule ?? { repeat: null }) }),
 
