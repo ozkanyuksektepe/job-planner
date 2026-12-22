@@ -207,8 +207,10 @@ func (s *Store) ListTasks(ctx context.Context, f TaskFilter) ([]Task, error) {
 	return out, rows.Err()
 }
 
-func (s *Store) GetTask(ctx context.Context, id int64) (Task, error) {
-	t, err := scanTask(s.db.QueryRowContext(ctx, `SELECT `+taskColumns+` FROM tasks WHERE id = ?`, id))
+func (s *Store) GetTask(ctx context.Context, id int64) (Task, error) { return getTask(ctx, s.db, id) }
+
+func getTask(ctx context.Context, q querier, id int64) (Task, error) {
+	t, err := scanTask(q.QueryRowContext(ctx, `SELECT `+taskColumns+` FROM tasks WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Task{}, ErrNotFound
 	}
@@ -229,7 +231,7 @@ func (s *Store) CreateTask(ctx context.Context, in NewTask) (Task, error) {
 	if t.Status == "" {
 		t.Status = StatusDraft
 	}
-	if err := s.validateTask(ctx, &t); err != nil {
+	if err := validateTask(ctx, s.db, &t); err != nil {
 		return Task{}, err
 	}
 	tags, err := cleanTags(in.Tags)
@@ -267,7 +269,12 @@ func (s *Store) CreateTask(ctx context.Context, in NewTask) (Task, error) {
 }
 
 func (s *Store) UpdateTask(ctx context.Context, id int64, p TaskPatch) (Task, error) {
-	t, err := s.GetTask(ctx, id)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Task{}, err
+	}
+	defer tx.Rollback()
+	t, err := getTask(ctx, tx, id)
 	if err != nil {
 		return Task{}, err
 	}
@@ -292,12 +299,15 @@ func (s *Store) UpdateTask(ctx context.Context, id int64, p TaskPatch) (Task, er
 		t.PlanDate = p.PlanDate
 	}
 	dateChanged := !sameDate(oldDate, t.PlanDate)
+	putOff, undone := false, 0
 	if p.PostponeCount != nil {
 		if *p.PostponeCount < 0 {
 			return Task{}, &ValidationError{"postpone_count must not be negative"}
 		}
+		undone = t.PostponeCount - *p.PostponeCount
 		t.PostponeCount = *p.PostponeCount
 	} else if wasOpen && isOpenStatus(t.Status) && postponed(oldDate, t.PlanDate) {
+		putOff = true
 		t.PostponeCount++
 	}
 	if p.SetPlanTime {
@@ -306,7 +316,7 @@ func (s *Store) UpdateTask(ctx context.Context, id int64, p TaskPatch) (Task, er
 	if p.SetEstimate {
 		t.Estimate = p.Estimate
 	}
-	if err := s.validateTask(ctx, &t); err != nil {
+	if err := validateTask(ctx, tx, &t); err != nil {
 		return Task{}, err
 	}
 	var tags []string
@@ -318,11 +328,6 @@ func (s *Store) UpdateTask(ctx context.Context, id int64, p TaskPatch) (Task, er
 	now := nowUTC()
 	applyStatusTimestamps(&t, now)
 
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return Task{}, err
-	}
-	defer tx.Rollback()
 	_, err = tx.ExecContext(ctx, `
 		UPDATE tasks SET project_id = ?, title = ?, description = ?, status = ?, priority = ?, plan_date = ?,
 		       plan_time = ?, estimate_minutes = ?, postpone_count = ?,
@@ -335,6 +340,18 @@ func (s *Store) UpdateTask(ctx context.Context, id int64, p TaskPatch) (Task, er
 		t.ApprovedAt, t.CompletedAt, now, id)
 	if err != nil {
 		return Task{}, err
+	}
+	if putOff {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO postponements (task_id, from_date, to_date, moved_at)
+			VALUES (?, ?, ?, ?)`, id, oldDate, t.PlanDate, now); err != nil {
+			return Task{}, err
+		}
+	} else if undone > 0 {
+		// An undone move was no postponement.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM postponements WHERE id IN (
+			SELECT id FROM postponements WHERE task_id = ? ORDER BY id DESC LIMIT ?)`, id, undone); err != nil {
+			return Task{}, err
+		}
 	}
 	if p.Tags != nil {
 		if err := setTaskTags(ctx, tx, id, tags); err != nil {
@@ -418,7 +435,18 @@ func int64sToAny(ids []int64) []any {
 
 // DeleteTask moves a task, with its checklist, to the trash (see trash.go).
 func (s *Store) DeleteTask(ctx context.Context, id int64) error {
-	return s.trashTask(ctx, id)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := trashTask(ctx, tx, id); err != nil {
+		return err
+	}
+	if err := purgeTrash(ctx, tx); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 var timeRe = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
@@ -431,7 +459,7 @@ func validStatus(s string) bool {
 	return false
 }
 
-func (s *Store) validateTask(ctx context.Context, t *Task) error {
+func validateTask(ctx context.Context, q querier, t *Task) error {
 	if t.Title == "" {
 		return &ValidationError{"title is required"}
 	}
@@ -465,7 +493,7 @@ func (s *Store) validateTask(ctx context.Context, t *Task) error {
 		return &ValidationError{"estimate_minutes must be between 1 and 1440"}
 	}
 	if t.ProjectID != nil {
-		ok, err := s.projectExists(ctx, *t.ProjectID)
+		ok, err := projectExists(ctx, q, *t.ProjectID)
 		if err != nil {
 			return err
 		}

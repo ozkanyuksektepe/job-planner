@@ -108,7 +108,7 @@ func (s *Store) validateMemo(ctx context.Context, projectID, topicID *int64, bod
 		return &ValidationError{"note is too long"}
 	}
 	if projectID != nil {
-		ok, err := s.projectExists(ctx, *projectID)
+		ok, err := projectExists(ctx, s.db, *projectID)
 		if err != nil {
 			return err
 		}

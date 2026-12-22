@@ -105,7 +105,7 @@ export default function ReviewPage() {
                 icon={Target}
                 label="Plana uyum"
                 value={planPct == null ? '–' : `%${planPct}`}
-                hint={r.planned_count > 0 ? `${r.planned_count} planlı görev, ${r.planned_done} tamamlandı` : 'Haftaya görev planlanmamış'}
+                hint={r.planned_count > 0 ? `${r.planned_count} planlı görev (ertelenenler dahil), ${r.planned_done} tamamlandı` : 'Haftaya görev planlanmamış'}
               />
               <Tile
                 icon={Hourglass}

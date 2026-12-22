@@ -22,6 +22,15 @@ type Store struct{ db *sql.DB }
 
 func New(db *sql.DB) *Store { return &Store{db: db} }
 
+// querier is the database or a transaction. A change that depends on what it read does both in
+// one transaction: otherwise two changes arriving together could undo each other. (There is a
+// single connection, so inside a transaction everything must go through it, never through s.db.)
+type querier interface {
+	execer
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
 // DaySummary is the per-day task count shown on the calendar.
 type DaySummary struct {
 	Date    string `json:"date"`

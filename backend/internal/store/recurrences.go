@@ -201,7 +201,8 @@ func parseDay(s string) time.Time {
 // SetRepeat makes task id repeat with freq from its day on, changes its series to freq, or,
 // with freq "", ends its series. The task itself is the series' first occurrence and keeps
 // its fields; the series uses them as its template. On a change or an end, occurrences after
-// this task that were not started yet (draft or approved) are removed. New occurrences are
+// this task that were not started yet (draft or approved) are removed; those the user had
+// changed go to the trash. New occurrences are
 // created by GenerateRecurring.
 func (s *Store) SetRepeat(ctx context.Context, id int64, freq string) (Task, error) {
 	return s.SetRepeatRule(ctx, id, RepeatRule{Freq: freq})
@@ -214,19 +215,18 @@ func (s *Store) SetRepeatRule(ctx context.Context, id int64, rule RepeatRule) (T
 	}
 	freq := rule.Freq
 	wd := formatWeekdays(rule.Weekdays)
-	t, err := s.GetTask(ctx, id)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Task{}, err
+	}
+	defer tx.Rollback()
+	t, err := getTask(ctx, tx, id)
 	if err != nil {
 		return Task{}, err
 	}
 	if freq != "" && t.PlanDate == nil {
 		return Task{}, &ValidationError{"an undated task cannot repeat"}
 	}
-
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return Task{}, err
-	}
-	defer tx.Rollback()
 	now := nowUTC()
 
 	if t.RecurrenceID != nil {
@@ -234,8 +234,7 @@ func (s *Store) SetRepeatRule(ctx context.Context, id int64, rule RepeatRule) (T
 		if t.PlanDate != nil {
 			day = *t.PlanDate
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM tasks WHERE recurrence_id = ? AND id != ?
-			AND plan_date > ? AND status IN ('draft', 'approved')`, *t.RecurrenceID, id, day); err != nil {
+		if err := removeUpcoming(ctx, tx, *t.RecurrenceID, id, day); err != nil {
 			return Task{}, err
 		}
 	}
@@ -280,6 +279,46 @@ func (s *Store) SetRepeatRule(ctx context.Context, id int64, rule RepeatRule) (T
 		return Task{}, err
 	}
 	return s.GetTask(ctx, id)
+}
+
+// removeUpcoming removes a series' occurrences after day that were not started, except task
+// keep. Ones the user changed (text, checklist, day…) are moved to the trash; the rest are
+// plain copies of the template and are simply deleted.
+func removeUpcoming(ctx context.Context, q querier, seriesID, keep int64, day string) error {
+	r, err := scanRecurrence(q.QueryRowContext(ctx, `SELECT `+recurrenceColumns+` FROM recurrences WHERE id = ?`, seriesID))
+	if err != nil {
+		return err
+	}
+	upcoming, err := queryTasks(ctx, q, `recurrence_id = ? AND id != ?
+		AND plan_date > ? AND status IN ('draft', 'approved')`, seriesID, keep, day)
+	if err != nil {
+		return err
+	}
+	for _, t := range upcoming {
+		if changedByUser(t, r) {
+			err = trashTask(ctx, q, t.ID)
+		} else {
+			_, err = q.ExecContext(ctx, `DELETE FROM tasks WHERE id = ?`, t.ID)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// changedByUser reports whether an occurrence differs from what its series created.
+func changedByUser(t Task, r Recurrence) bool {
+	return t.Title != r.Title || t.Description != r.Description || t.Priority != r.Priority ||
+		!samePtr(t.ProjectID, r.ProjectID) || !samePtr(t.PlanTime, r.PlanTime) || !samePtr(t.Estimate, r.Estimate) ||
+		joinTags(t.Tags) != joinTags(r.Tags) || t.SubtasksTotal > 0 || t.PostponeCount > 0
+}
+
+func samePtr[T comparable](a, b *T) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }
 
 // GenerateRecurring creates the occurrences of every series up to and including through
@@ -339,6 +378,16 @@ func (s *Store) GenerateRecurring(ctx context.Context, today, through string) er
 				continue
 			}
 			day := d.Format(DateLayout)
+			// After a rule change the days ahead are generated anew; one whose occurrence was
+			// already started or closed (and so was kept) must not get a second one.
+			var kept bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM tasks WHERE recurrence_id = ?
+				AND plan_date = ? AND status NOT IN ('draft', 'approved'))`, r.ID, day).Scan(&kept); err != nil {
+				return err
+			}
+			if kept {
+				continue
+			}
 			res, err := tx.ExecContext(ctx, `
 				INSERT INTO tasks (project_id, title, description, status, priority, plan_date, plan_time,
 				                   estimate_minutes, sort_order, approved_at, created_at, updated_at, recurrence_id)

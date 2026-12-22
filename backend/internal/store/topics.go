@@ -76,7 +76,7 @@ func (s *Store) CreateTopic(ctx context.Context, projectID int64, name string) (
 	if err != nil {
 		return Topic{}, err
 	}
-	if ok, err := s.projectExists(ctx, projectID); err != nil {
+	if ok, err := projectExists(ctx, s.db, projectID); err != nil {
 		return Topic{}, err
 	} else if !ok {
 		return Topic{}, &ValidationError{"project does not exist"}

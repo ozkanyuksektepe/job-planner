@@ -56,7 +56,7 @@ export default function RepeatField({
             !day
               ? 'Tekrar için önce bir tarih seçin'
               : current
-                ? 'Değiştirmek veya durdurmak bu görevden sonraki, başlanmamış tekrarları siler'
+                ? 'Değiştirmek veya durdurmak bu görevden sonraki, başlanmamış tekrarları siler; üzerinde değişiklik yaptıklarınız çöp kutusuna taşınır'
                 : undefined
           }
           className={fieldClass}

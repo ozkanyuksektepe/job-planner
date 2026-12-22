@@ -19,12 +19,12 @@ type TrashItem struct {
 }
 
 // trashTask snapshots the task and its subtasks into the trash and removes it.
-func (s *Store) trashTask(ctx context.Context, id int64) error {
-	t, err := s.GetTask(ctx, id)
+func trashTask(ctx context.Context, q querier, id int64) error {
+	t, err := getTask(ctx, q, id)
 	if err != nil {
 		return err
 	}
-	subs, err := s.ListSubtasks(ctx, id)
+	subs, err := listSubtasks(ctx, q, id)
 	if err != nil {
 		return err
 	}
@@ -36,33 +36,27 @@ func (s *Store) trashTask(ctx context.Context, id int64) error {
 	if err != nil {
 		return err
 	}
-
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO trash (task_id, task, subtasks, deleted_at) VALUES (?, ?, ?, ?)`,
+	if _, err := q.ExecContext(ctx, `INSERT INTO trash (task_id, task, subtasks, deleted_at) VALUES (?, ?, ?, ?)`,
 		id, string(tj), string(sj), nowUTC()); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM tasks WHERE id = ?`, id); err != nil {
-		return err
-	}
-	if err := purgeTrash(ctx, tx); err != nil {
-		return err
-	}
-	return tx.Commit()
+	_, err = q.ExecContext(ctx, `DELETE FROM tasks WHERE id = ?`, id)
+	return err
 }
 
 type execer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
-// purgeTrash drops what has been in the trash longer than TrashDays.
+// purgeTrash drops what has been in the trash longer than TrashDays, and the postponement
+// history of tasks that are gone for good.
 func purgeTrash(ctx context.Context, db execer) error {
 	cutoff := time.Now().UTC().AddDate(0, 0, -TrashDays).Format(time.RFC3339)
-	_, err := db.ExecContext(ctx, `DELETE FROM trash WHERE deleted_at < ?`, cutoff)
+	if _, err := db.ExecContext(ctx, `DELETE FROM trash WHERE deleted_at < ?`, cutoff); err != nil {
+		return err
+	}
+	_, err := db.ExecContext(ctx, `DELETE FROM postponements
+		WHERE task_id NOT IN (SELECT id FROM tasks) AND task_id NOT IN (SELECT task_id FROM trash)`)
 	return err
 }
 

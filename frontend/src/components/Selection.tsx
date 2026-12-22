@@ -19,6 +19,7 @@ import { addDays, formatShortDate, parseKey, toKey, todayKey } from '../lib/date
 import { qk, useDeleteTaskWithUndo, useTagWithUndo, useTags, useProjects, useUpdateWithUndo } from '../lib/hooks'
 import { normalizeTag } from '../lib/tags'
 import { PRIORITY_COLOR, PRIORITY_LABEL, isClosed } from '../lib/tasks'
+import DateInput from './DateInput'
 import { Button, cn } from './ui'
 
 /**
@@ -315,10 +316,12 @@ function BulkBar() {
               </button>
               <label className={cn(item, 'cursor-default justify-between')}>
                 <span>Tarih seç</span>
-                <input
-                  type="date"
+                <DateInput
+                  value={null}
+                  onSave={moveTo}
+                  saveOnBlur={false}
+                  title="Takvimden seçin ya da yazıp Enter'a basın"
                   className="rounded border border-zinc-200 bg-white px-1 text-xs text-zinc-700"
-                  onChange={(e) => e.target.value && moveTo(e.target.value)}
                 />
               </label>
             </div>

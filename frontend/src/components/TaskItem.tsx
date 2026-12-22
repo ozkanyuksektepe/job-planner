@@ -19,6 +19,7 @@ import {
 import type { RepeatRule, Task, TaskPatch, TaskStatus } from '../lib/api'
 import RepeatField from './RepeatField'
 import TagInput from './TagInput'
+import DateInput from './DateInput'
 import { tagHref } from '../lib/tags'
 import { snippet } from '../lib/search'
 import { plainText } from '../lib/markdown'
@@ -502,16 +503,20 @@ export function TaskEditor({
             Tarih
           </label>
           <div className="relative">
-            <input
+            <DateInput
               id={`date-${task.id}`}
-              type="date"
-              value={task.plan_date ?? ''}
-              onChange={(e) => parseKey(e.target.value) && save({ plan_date: e.target.value })}
+              value={task.plan_date}
+              onSave={(day) =>
+                saveUndo(
+                  { plan_date: day },
+                  `${task.plan_date == null ? 'Planlandı' : 'Taşındı'}: ${formatShortDate(parseKey(day)!)}`,
+                )
+              }
               className={cn(fieldClass, task.plan_date && 'pr-8')}
             />
             {task.plan_date && (
               <button
-                onClick={() => save({ plan_date: null })}
+                onClick={() => saveUndo({ plan_date: null }, 'Sonraya bırakıldı')}
                 className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
                 title="Tarihi kaldır"
                 aria-label="Tarihi kaldır"

@@ -112,7 +112,7 @@ func (s *Store) cleanTemplate(ctx context.Context, in *TemplateInput) (string, e
 	}
 	probe := Task{Title: in.Title, Description: in.Description, Status: StatusDraft, Priority: in.Priority,
 		ProjectID: in.ProjectID, PlanTime: in.PlanTime, Estimate: in.Estimate}
-	if err := s.validateTask(ctx, &probe); err != nil {
+	if err := validateTask(ctx, s.db, &probe); err != nil {
 		return "", err
 	}
 	in.PlanTime, in.Estimate = probe.PlanTime, probe.Estimate

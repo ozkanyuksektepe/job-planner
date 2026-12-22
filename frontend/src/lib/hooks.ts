@@ -7,6 +7,7 @@ import { type MemoInput, type Topic,
   type Project,
   type ProjectPatch,
   type RepeatRule,
+  type Review,
   type TemplateInput,
   type ApplyTemplate,
   type SearchResult,
@@ -248,7 +249,7 @@ export function useCreateTag() {
 }
 
 export function useTagTasks(tag: string) {
-  return useQuery({ queryKey: qk.tasks({ tag }), queryFn: () => api.tasks({ tag }) })
+  return useTasks({ tag })
 }
 
 /** Renames a tag everywhere (merging into an existing one), or removes it when name is null. */
@@ -654,5 +655,15 @@ export function useRestoreBackup() {
   return mutation
 }
 
-export const useReview = (from: string, to: string) =>
-  useQuery({ queryKey: qk.review(from, to), queryFn: () => api.review(from, to) })
+export function useReview(from: string, to: string) {
+  const hidden = useHiddenIds()
+  const select = useCallback(
+    (r: Review) => {
+      if (!hidden.size) return r
+      const shown = (list: Task[]) => list.filter((t) => !hidden.has(t.id))
+      return { ...r, completed: shown(r.completed), open: shown(r.open), postponed: shown(r.postponed) }
+    },
+    [hidden],
+  )
+  return useQuery({ queryKey: qk.review(from, to), queryFn: () => api.review(from, to), select })
+}

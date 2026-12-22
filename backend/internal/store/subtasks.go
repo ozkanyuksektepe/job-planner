@@ -44,10 +44,14 @@ func cleanSubtaskTitle(title string) (string, error) {
 
 // ListSubtasks returns a task's checklist in order.
 func (s *Store) ListSubtasks(ctx context.Context, taskID int64) ([]Subtask, error) {
-	if _, err := s.GetTask(ctx, taskID); err != nil {
+	return listSubtasks(ctx, s.db, taskID)
+}
+
+func listSubtasks(ctx context.Context, q querier, taskID int64) ([]Subtask, error) {
+	if _, err := getTask(ctx, q, taskID); err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT `+subtaskColumns+` FROM subtasks WHERE task_id = ?
+	rows, err := q.QueryContext(ctx, `SELECT `+subtaskColumns+` FROM subtasks WHERE task_id = ?
 		ORDER BY sort_order, id`, taskID)
 	if err != nil {
 		return nil, err
@@ -64,8 +68,8 @@ func (s *Store) ListSubtasks(ctx context.Context, taskID int64) ([]Subtask, erro
 	return out, rows.Err()
 }
 
-func (s *Store) getSubtask(ctx context.Context, id int64) (Subtask, error) {
-	st, err := scanSubtask(s.db.QueryRowContext(ctx, `SELECT `+subtaskColumns+` FROM subtasks WHERE id = ?`, id))
+func getSubtask(ctx context.Context, q querier, id int64) (Subtask, error) {
+	st, err := scanSubtask(q.QueryRowContext(ctx, `SELECT `+subtaskColumns+` FROM subtasks WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Subtask{}, ErrNotFound
 	}
@@ -91,11 +95,16 @@ func (s *Store) CreateSubtask(ctx context.Context, taskID int64, title string) (
 	if err != nil {
 		return Subtask{}, err
 	}
-	return s.getSubtask(ctx, id)
+	return getSubtask(ctx, s.db, id)
 }
 
 func (s *Store) UpdateSubtask(ctx context.Context, id int64, p SubtaskPatch) (Subtask, error) {
-	st, err := s.getSubtask(ctx, id)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Subtask{}, err
+	}
+	defer tx.Rollback()
+	st, err := getSubtask(ctx, tx, id)
 	if err != nil {
 		return Subtask{}, err
 	}
@@ -107,11 +116,11 @@ func (s *Store) UpdateSubtask(ctx context.Context, id int64, p SubtaskPatch) (Su
 	if p.Done != nil {
 		st.Done = *p.Done
 	}
-	if _, err := s.db.ExecContext(ctx, `UPDATE subtasks SET title = ?, done = ? WHERE id = ?`,
+	if _, err := tx.ExecContext(ctx, `UPDATE subtasks SET title = ?, done = ? WHERE id = ?`,
 		st.Title, st.Done, id); err != nil {
 		return Subtask{}, err
 	}
-	return st, nil
+	return st, tx.Commit()
 }
 
 func (s *Store) DeleteSubtask(ctx context.Context, id int64) error {

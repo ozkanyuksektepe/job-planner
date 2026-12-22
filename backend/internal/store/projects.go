@@ -77,7 +77,11 @@ func (s *Store) ListProjects(ctx context.Context) ([]Project, error) {
 }
 
 func (s *Store) GetProject(ctx context.Context, id int64) (Project, error) {
-	p, err := scanProject(s.db.QueryRowContext(ctx, projectSelect+` WHERE p.id = ? GROUP BY p.id`, id))
+	return getProject(ctx, s.db, id)
+}
+
+func getProject(ctx context.Context, q querier, id int64) (Project, error) {
+	p, err := scanProject(q.QueryRowContext(ctx, projectSelect+` WHERE p.id = ? GROUP BY p.id`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Project{}, ErrNotFound
 	}
@@ -107,7 +111,12 @@ func (s *Store) CreateProject(ctx context.Context, name, description, color stri
 }
 
 func (s *Store) UpdateProject(ctx context.Context, id int64, patch ProjectPatch) (Project, error) {
-	p, err := s.GetProject(ctx, id)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Project{}, err
+	}
+	defer tx.Rollback()
+	p, err := getProject(ctx, tx, id)
 	if err != nil {
 		return Project{}, err
 	}
@@ -129,10 +138,13 @@ func (s *Store) UpdateProject(ctx context.Context, id int64, patch ProjectPatch)
 	if err := validateProject(&p); err != nil {
 		return Project{}, err
 	}
-	_, err = s.db.ExecContext(ctx,
+	_, err = tx.ExecContext(ctx,
 		`UPDATE projects SET name = ?, description = ?, color = ?, archived = ?, due_date = ?, updated_at = ? WHERE id = ?`,
 		p.Name, p.Description, p.Color, p.Archived, p.DueDate, nowUTC(), id)
 	if err != nil {
+		return Project{}, err
+	}
+	if err := tx.Commit(); err != nil {
 		return Project{}, err
 	}
 	return s.GetProject(ctx, id)
@@ -150,9 +162,9 @@ func (s *Store) DeleteProject(ctx context.Context, id int64) error {
 	return nil
 }
 
-func (s *Store) projectExists(ctx context.Context, id int64) (bool, error) {
+func projectExists(ctx context.Context, q querier, id int64) (bool, error) {
 	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM projects WHERE id = ?`, id).Scan(&n)
+	err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM projects WHERE id = ?`, id).Scan(&n)
 	return n > 0, err
 }
 
