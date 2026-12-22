@@ -61,15 +61,25 @@ Veri modeli: görev bir **güne** (`plan_date`, NULL = tarihsiz) ve isteğe bağ
 | `make dev` | Go API `:8080` + Vite `:5173` (proxy `/api` → `:8080`). Geliştirmede http://localhost:5173 |
 | `make build` | Frontend'i `backend/internal/web/dist`'e derler, ardından `bin/jobplanner` |
 | `make run` | `build` + binary'yi başlatır (http://127.0.0.1:8080) |
+| `make app` | `build` + `bin/jobPlanner.app` (Mac uygulaması, `swiftc` gerekir) |
+| `make install-app` | `app` + `~/Applications/jobPlanner.app`'e kurar/günceller (uygulama kapalı olmalı) |
 | `make check` | `go vet` + `go test` + `go build` + frontend build (tip kontrolü dahil) |
 
 Go Homebrew ile kurulu: `/opt/homebrew/bin/go` (Makefile PATH'e ekler). Veritabanı varsayılan olarak repo kökünde `jobplanner.db`, yedekleri `backups/` klasöründe (ikisi de gitignore'da).
+
+## Mac uygulaması (`macos/`)
+
+Kullanıcının günlük kullandığı hali `~/Applications/jobPlanner.app`'tir; **gerçek verisi** `~/Library/Application Support/jobPlanner/` altında (`jobplanner.db`, `backups/`). Repo kökündeki `jobplanner.db` yalnızca geliştirme kopyasıdır; ikisi eşitlenmez. Kurulum veriyi yalnızca ilk seferde kopyalar, sonraki kurulumlar veriye dokunmaz.
+
+- `main.swift`: tek pencere (WKWebView) + Go sunucusu çocuk süreç (`Contents/MacOS/jobplanner-server -with-parent`, port 48620, doluysa sonraki 4). Pencere kapanınca her şey kapanır: odak bırakılır, `pagehide` ile bekleyen silmeler gönderilir, süren istekler beklenir, sonra sunucu durur. `-with-parent`: dinlemeye başlayınca stdout'a `ready` yazar, stdin kapanınca (uygulama çökse de) düzgün kapanır.
+- Dış bağlantılar varsayılan tarayıcıda açılır, indirmeler kayıt penceresi sorar. Masaüstü bildirimi yok (`window.Notification` silinir), hatırlatmalar uygulama içi bildirimdir.
+- Günlük: `~/Library/Logs/jobPlanner.log`. Deneme için `JOBPLANNER_DB` ve `JOBPLANNER_PORT` ortam değişkenleri. `icon.swift` simgeyi çizer, `install.sh` kurar.
 
 ## Mimari
 
 ```
 backend/  (Go modülü: jobplanner, SQLite: modernc.org/sqlite — cgo yok)
-  cmd/jobplanner/main.go     flag'ler: -addr (JOBPLANNER_ADDR), -db (JOBPLANNER_DB), -backup-dir (JOBPLANNER_BACKUP_DIR; varsayılan db'nin yanında backups/), -backup-keep (14)
+  cmd/jobplanner/main.go     flag'ler: -addr (JOBPLANNER_ADDR), -db (JOBPLANNER_DB), -backup-dir (JOBPLANNER_BACKUP_DIR; varsayılan db'nin yanında backups/), -backup-keep (14), -with-parent (Mac uygulaması)
   internal/backup/           VACUUM INTO ile tutarlı yedek; restore.go yedeğe dönme; açılışta ve saatte bir kontrol, son yedek 24 saatten eskiyse yenisi; en yeni N tutulur
   internal/db/               SQLite açma + gömülü migration'lar (migrations/NNN_*.sql, schema_migrations tablosu)
   internal/store/            tüm SQL; ValidationError → 400, ErrNotFound → 404

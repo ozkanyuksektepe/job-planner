@@ -2,11 +2,17 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
+	"fmt"
+	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	"jobplanner/internal/api"
@@ -21,6 +27,7 @@ func main() {
 	dbPath := flag.String("db", envOr("JOBPLANNER_DB", "jobplanner.db"), "SQLite database file")
 	backupDir := flag.String("backup-dir", os.Getenv("JOBPLANNER_BACKUP_DIR"), "backup folder (default: backups/ next to the database)")
 	backupKeep := flag.Int("backup-keep", 14, "number of backups to keep")
+	withParent := flag.Bool("with-parent", false, "print \"ready\" once listening and stop when stdin closes (used by the Mac app)")
 	flag.Parse()
 	if *backupDir == "" {
 		*backupDir = filepath.Join(filepath.Dir(*dbPath), "backups")
@@ -36,8 +43,10 @@ func main() {
 	if err != nil {
 		log.Fatalf("backups: %v", err)
 	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	// A backup at start if the last one is a day old, then checked hourly.
-	go backups.Run(context.Background())
+	go backups.Run(ctx)
 
 	mux := http.NewServeMux()
 	api.New(store.New(conn), backups).Register(mux)
@@ -48,8 +57,33 @@ func main() {
 		Handler:           mux,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
+	ln, err := net.Listen("tcp", *addr)
+	if err != nil {
+		log.Fatal(err)
+	}
 	log.Printf("jobPlanner: http://%s (db: %s, backups: %s)", *addr, *dbPath, backups.Dir)
-	log.Fatal(srv.ListenAndServe())
+	if *withParent {
+		fmt.Println("ready")
+		// The parent holds the other end of stdin, so this also ends if it crashes.
+		go func() {
+			io.Copy(io.Discard, os.Stdin)
+			stop()
+		}()
+	}
+
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		<-ctx.Done()
+		// Let running requests finish so no save is cut off.
+		timeout, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		srv.Shutdown(timeout)
+	}()
+	if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
+		log.Fatal(err)
+	}
+	<-stopped
 }
 
 func envOr(key, def string) string {
