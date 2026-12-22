@@ -76,6 +76,7 @@ func (a *API) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/projects/{id}", a.deleteProject)
 	mux.HandleFunc("GET /api/backups", a.listBackups)
 	mux.HandleFunc("POST /api/backups", a.createBackup)
+	mux.HandleFunc("PUT /api/backups/mirror", a.setMirror)
 	mux.HandleFunc("GET /api/backups/{name}", a.downloadBackup)
 	mux.HandleFunc("GET /api/export", a.export)
 	mux.HandleFunc("GET /api/export.csv", a.exportCSV)

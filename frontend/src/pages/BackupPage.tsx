@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from 'react'
-import { Check, Copy, DatabaseBackup, Download, FileJson, FileSpreadsheet, History, RotateCcw } from 'lucide-react'
+import { Check, Copy, DatabaseBackup, Download, FileJson, FolderSync, FileSpreadsheet, History, RotateCcw } from 'lucide-react'
 import { ConfirmModal } from '../components/Modal'
-import type { BackupInfo } from '../lib/api'
+import type { BackupInfo, BackupKind, BackupMirror } from '../lib/api'
 import Layout from '../components/Layout'
-import { Button, buttonClass, Card, EmptyState, Page, PageHeader, Spinner } from '../components/ui'
-import { useBackups, useCreateBackup, useRestoreBackup } from '../lib/hooks'
+import { Button, buttonClass, Card, cn, EmptyState, fieldClass, Page, PageHeader, Spinner } from '../components/ui'
+import { useBackups, useCreateBackup, useRestoreBackup, useSetBackupMirror } from '../lib/hooks'
 import { toast } from '../lib/toast'
 
 const dateTimeFmt = new Intl.DateTimeFormat('tr-TR', {
@@ -15,6 +15,13 @@ const dateTimeFmt = new Intl.DateTimeFormat('tr-TR', {
   minute: '2-digit',
 })
 const relFmt = new Intl.RelativeTimeFormat('tr', { numeric: 'auto' })
+
+const KIND_LABEL: Record<BackupKind, string> = {
+  auto: 'Otomatik',
+  manual: 'Elle alındı',
+  update: 'Güncelleme öncesi',
+  restore: 'Yedeğe dönmeden önce',
+}
 
 /** "3 saat önce", "dün", … */
 function ago(iso: string): string {
@@ -54,7 +61,8 @@ export default function BackupPage() {
 
   const backupNow = () =>
     create.mutate(undefined, {
-      onSuccess: () => toast({ message: 'Yedek alındı' }),
+      onSuccess: (b) =>
+        toast({ message: b.mirror_error ? 'Yedek alındı ama ikinci klasöre kopyalanamadı' : 'Yedek alındı' }),
       onError: (e) => toast({ message: `Yedek alınamadı: ${e.message}` }),
     })
 
@@ -103,7 +111,7 @@ export default function BackupPage() {
                 </Fact>
                 <Fact label="Otomatik yedek">
                   <span className="text-zinc-900">Günde bir</span>
-                  <span className="block text-xs text-zinc-400">Son {data.keep} yedek saklanır</span>
+                  <span className="block text-xs text-zinc-400">Her türden son {data.keep} yedek saklanır</span>
                 </Fact>
                 <Fact label="Klasör">
                   <button
@@ -120,6 +128,8 @@ export default function BackupPage() {
                   </button>
                 </Fact>
               </Card>
+
+              <MirrorCard key={data.mirror.dir} mirror={data.mirror} />
 
               <section>
                 <h2 className="mb-2.5 flex items-center gap-1.5 px-1 text-[11px] font-semibold tracking-wider text-zinc-400 uppercase">
@@ -152,7 +162,7 @@ export default function BackupPage() {
                             )}
                           </div>
                           <div className="text-xs text-zinc-500">
-                            {ago(b.created_at)} · {size(b.size)}
+                            {KIND_LABEL[b.kind]} · {ago(b.created_at)} · {size(b.size)}
                           </div>
                         </div>
                         <Button
@@ -245,6 +255,109 @@ export default function BackupPage() {
         />
       </Page>
     </Layout>
+  )
+}
+
+/** The second folder backups are copied to, so a broken disk does not take them all. */
+function MirrorCard({ mirror }: { mirror: BackupMirror }) {
+  const save = useSetBackupMirror()
+  const [editing, setEditing] = useState(false)
+  const [dir, setDir] = useState(mirror.dir)
+  const on = mirror.dir !== ''
+  const icloud = (d: string) => d !== '' && d === mirror.suggested
+
+  const set = (d: string) =>
+    save.mutate(d, {
+      onSuccess: (m) => {
+        setEditing(false)
+        toast({ message: m.dir ? 'Yedekler ikinci klasöre de kopyalandı' : 'İkinci klasöre kopyalama kapatıldı' })
+      },
+    })
+
+  return (
+    <Card className={cn('p-5', mirror.error && 'border-rose-200')}>
+      <div className="flex flex-wrap items-center gap-4">
+        <span className="flex size-9 items-center justify-center rounded-lg bg-zinc-100">
+          <FolderSync className="size-4 text-zinc-500" />
+        </span>
+        <div className="min-w-0 flex-1 basis-56">
+          <h2 className="text-sm font-semibold text-zinc-900">İkinci klasöre kopya</h2>
+          {on ? (
+            <p className="truncate text-[13px] text-zinc-500" title={mirror.dir}>
+              {icloud(mirror.dir) ? 'iCloud Drive › jobPlanner Yedekleri' : mirror.dir}
+            </p>
+          ) : (
+            <p className="text-[13px] text-zinc-500">
+              Yedekler şu an yalnızca bu diskte. Disk bozulursa kaybolmamaları için başka bir yere de kopyalayın.
+            </p>
+          )}
+        </div>
+        {!editing && (
+          <div className="flex flex-wrap gap-2">
+            {on ? (
+              <Button variant="ghost" onClick={() => set('')} disabled={save.isPending}>
+                Kapat
+              </Button>
+            ) : (
+              mirror.suggested && (
+                <Button variant="primary" onClick={() => set(mirror.suggested)} disabled={save.isPending}>
+                  {save.isPending ? 'Kopyalanıyor…' : 'iCloud Drive’a kopyala'}
+                </Button>
+              )
+            )}
+            <Button
+              onClick={() => {
+                save.reset()
+                setEditing(true)
+              }}
+              disabled={save.isPending}
+            >
+              {on ? 'Değiştir' : 'Başka klasör…'}
+            </Button>
+          </div>
+        )}
+      </div>
+
+      {editing && (
+        <form
+          className="mt-4 flex flex-wrap gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (dir.trim()) set(dir)
+          }}
+        >
+          <input
+            autoFocus
+            value={dir}
+            onChange={(e) => setDir(e.target.value)}
+            placeholder="/Volumes/Diskim/jobPlanner"
+            aria-label="Klasörün tam yolu"
+            spellCheck={false}
+            className={cn(fieldClass, 'min-w-56 flex-1 font-mono text-xs!')}
+          />
+          <Button
+            variant="ghost"
+            type="button"
+            onClick={() => {
+              save.reset()
+              setDir(mirror.dir)
+              setEditing(false)
+            }}
+          >
+            Vazgeç
+          </Button>
+          <Button variant="primary" type="submit" disabled={!dir.trim() || save.isPending}>
+            {save.isPending ? 'Kopyalanıyor…' : 'Kaydet'}
+          </Button>
+        </form>
+      )}
+
+      {(save.error || mirror.error) && (
+        <p role="alert" className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-[13px] text-rose-700">
+          {save.error ? save.error.message : `Son kopyalama başarısız: ${mirror.error} Saatte bir yeniden denenir.`}
+        </p>
+      )}
+    </Card>
   )
 }
 

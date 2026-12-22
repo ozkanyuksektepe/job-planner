@@ -15,17 +15,48 @@ import (
 	"jobplanner/internal/store"
 )
 
-// GET /api/backups → {dir, keep, backups: [{name, size, created_at}]} newest first
+// mirrorStatus is the second backup folder: "" when off, with its last error and, on a Mac
+// with iCloud Drive, a folder to suggest.
+func (a *API) mirrorStatus() map[string]string {
+	dir, err := a.backups.Mirror()
+	out := map[string]string{"dir": dir, "error": "", "suggested": backup.SuggestedMirror()}
+	if err != nil {
+		out["error"] = err.Error()
+	}
+	return out
+}
+
+// PUT /api/backups/mirror {dir} → copies backups to a second folder from now on ("" turns it off)
+func (a *API) setMirror(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Dir string `json:"dir"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if err := a.backups.SetMirror(in.Dir); err != nil {
+		var me *backup.MirrorError
+		if errors.As(err, &me) {
+			writeError(w, http.StatusBadRequest, me.Msg)
+		} else {
+			handleErr(w, err)
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, a.mirrorStatus())
+}
+
+// GET /api/backups → {dir, keep, mirror: {dir, error, suggested}, backups: [{name, kind, size, created_at}]} newest first
 func (a *API) listBackups(w http.ResponseWriter, r *http.Request) {
 	list, err := a.backups.List()
 	if err != nil {
 		handleErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"dir": a.backups.Dir, "keep": a.backups.Keep, "backups": list})
+	writeJSON(w, http.StatusOK, map[string]any{"dir": a.backups.Dir, "keep": a.backups.Keep, "mirror": a.mirrorStatus(), "backups": list})
 }
 
-// POST /api/backups → makes a backup now
+// POST /api/backups → makes a backup now; mirror_error says if it could not be copied to the second folder
 func (a *API) createBackup(w http.ResponseWriter, r *http.Request) {
 	info, err := a.backups.Create(r.Context())
 	if err != nil {
@@ -33,7 +64,10 @@ func (a *API) createBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log.Printf("backup: %s", info.Name)
-	writeJSON(w, http.StatusCreated, info)
+	writeJSON(w, http.StatusCreated, struct {
+		backup.Info
+		MirrorError string `json:"mirror_error"`
+	}{info, a.mirrorStatus()["error"]})
 }
 
 // GET /api/backups/{name} → the .db file as a download

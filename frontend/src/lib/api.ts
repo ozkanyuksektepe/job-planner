@@ -208,7 +208,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>
 }
 
-export type BackupInfo = { name: string; size: number; created_at: string }
+/** Why a backup was made: daily, by hand, before an app update, before going back to a backup. */
+export type BackupKind = 'auto' | 'manual' | 'update' | 'restore'
+export type BackupInfo = { name: string; kind: BackupKind; size: number; created_at: string }
+/** The second folder backups are copied to: dir is '' when off, suggested '' without iCloud Drive. */
+export type BackupMirror = { dir: string; error: string; suggested: string }
 /** The weekly review of [from, to]. */
 export type Review = {
   from: string
@@ -224,7 +228,7 @@ export type Review = {
   projects: { project_id: number; done: number }[]
 }
 
-export type BackupList = { dir: string; keep: number; backups: BackupInfo[] }
+export type BackupList = { dir: string; keep: number; mirror: BackupMirror; backups: BackupInfo[] }
 
 export const api = {
   calendar: (from: string, to: string) =>
@@ -290,7 +294,9 @@ export const api = {
   stats: (today: string, days: number) => request<Stats>(`/api/stats?today=${today}&days=${days}`),
 
   backups: () => request<BackupList>('/api/backups'),
-  createBackup: () => request<BackupInfo>('/api/backups', { method: 'POST' }),
+  createBackup: () => request<BackupInfo & { mirror_error: string }>('/api/backups', { method: 'POST' }),
+  setBackupMirror: (dir: string) =>
+    request<BackupMirror>('/api/backups/mirror', { method: 'PUT', body: JSON.stringify({ dir }) }),
   restoreBackup: (name: string) =>
     request<{ restored: string; safety: BackupInfo }>(`/api/backups/${encodeURIComponent(name)}/restore`, {
       method: 'POST',

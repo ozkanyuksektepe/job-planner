@@ -57,7 +57,7 @@ func TestPruneAndEnsureRecent(t *testing.T) {
 	m.now = func() time.Time { return clock }
 
 	for i := 0; i < 5; i++ {
-		if _, err := m.Create(ctx); err != nil {
+		if _, err := m.create(ctx, Auto); err != nil {
 			t.Fatal(err)
 		}
 		clock = clock.Add(time.Hour)

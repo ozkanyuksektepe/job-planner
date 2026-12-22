@@ -202,7 +202,7 @@ function Palette({ onNewProject }: { onNewProject: () => void }) {
         run: () => {
           closeOverlay()
           api.createBackup().then(
-            () => toast({ message: 'Yedek alındı' }),
+            (b) => toast({ message: b.mirror_error ? 'Yedek alındı ama ikinci klasöre kopyalanamadı' : 'Yedek alındı' }),
             (e: Error) => toast({ message: `Yedek alınamadı: ${e.message}` }),
           )
         },

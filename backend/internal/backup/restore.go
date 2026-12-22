@@ -28,6 +28,9 @@ func (m *Manager) Restore(ctx context.Context, name string) (Info, error) {
 	if !ok {
 		return Info{}, ErrNotFound
 	}
+	if err := os.MkdirAll(m.Dir, 0o755); err != nil { // the backup may be the mirror's
+		return Info{}, err
+	}
 	tmp, err := m.prepare(src)
 	if tmp != "" {
 		defer removeDB(tmp)
@@ -37,11 +40,12 @@ func (m *Manager) Restore(ctx context.Context, name string) (Info, error) {
 	}
 
 	// Taken after the copy: making it prunes old backups, which could include the chosen one.
-	safety, err := m.Create(ctx)
+	safety, err := m.create(ctx, Restore)
 	if err != nil {
 		return Info{}, fmt.Errorf("backup before restore: %w", err)
 	}
 
+	defer m.Sync()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := replaceAll(ctx, m.db, tmp); err != nil {

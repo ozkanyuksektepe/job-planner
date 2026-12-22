@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"flag"
 	"fmt"
@@ -26,14 +27,25 @@ func main() {
 	addr := flag.String("addr", envOr("JOBPLANNER_ADDR", "127.0.0.1:8080"), "listen address")
 	dbPath := flag.String("db", envOr("JOBPLANNER_DB", "jobplanner.db"), "SQLite database file")
 	backupDir := flag.String("backup-dir", os.Getenv("JOBPLANNER_BACKUP_DIR"), "backup folder (default: backups/ next to the database)")
-	backupKeep := flag.Int("backup-keep", 14, "number of backups to keep")
+	backupKeep := flag.Int("backup-keep", 14, "number of backups to keep of each kind (automatic, manual, before an update, before a restore)")
 	withParent := flag.Bool("with-parent", false, "print \"ready\" once listening and stop when stdin closes (used by the Mac app)")
 	flag.Parse()
 	if *backupDir == "" {
 		*backupDir = filepath.Join(filepath.Dir(*dbPath), "backups")
 	}
 
-	conn, err := db.Open(*dbPath)
+	// A new version of the app changes the database when it first opens it: keep a copy of the old one.
+	conn, err := db.OpenWith(*dbPath, func(conn *sql.DB) error {
+		m, err := backup.New(conn, *backupDir, *backupKeep)
+		if err != nil {
+			return err
+		}
+		info, err := m.CreateBeforeUpdate(context.Background())
+		if err == nil {
+			log.Printf("backup before update: %s", info.Name)
+		}
+		return err
+	})
 	if err != nil {
 		log.Fatalf("open database: %v", err)
 	}

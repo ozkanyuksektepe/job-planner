@@ -641,6 +641,16 @@ export function useCreateBackup() {
   })
 }
 
+/** Chooses the second backup folder ('' turns it off); existing backups are copied there at once. */
+export function useSetBackupMirror() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: api.setBackupMirror,
+    meta: SHOWS_OWN_ERROR,
+    onSettled: () => qc.invalidateQueries({ queryKey: qk.backups }),
+  })
+}
+
 /**
  * Replaces all data with a backup's. The server first backs up the data as it was; the toast
  * offers to go back to that copy. Every cached query is refetched afterwards.
