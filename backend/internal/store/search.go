@@ -13,6 +13,7 @@ type SearchResult struct {
 	Tasks    []Task    `json:"tasks"`
 	Projects []Project `json:"projects"`
 	Notes    []DayNote `json:"notes"`
+	Memos    []Memo    `json:"memos"`
 }
 
 // foldReplacer drops Turkish diacritics after lowercasing, so "musteri" finds "Müşteri"
@@ -37,7 +38,7 @@ func matchesAll(text string, terms []string) bool {
 // The data of a single-user planner is small, so it is matched in Go
 // (SQLite's LIKE cannot fold Turkish letters).
 func (s *Store) Search(ctx context.Context, q string) (SearchResult, error) {
-	res := SearchResult{Tasks: []Task{}, Projects: []Project{}, Notes: []DayNote{}}
+	res := SearchResult{Tasks: []Task{}, Projects: []Project{}, Notes: []DayNote{}, Memos: []Memo{}}
 	terms := strings.Fields(Fold(q))
 	if len(terms) == 0 {
 		return res, nil
@@ -92,6 +93,16 @@ func (s *Store) Search(ctx context.Context, q string) (SearchResult, error) {
 		}
 	}
 	sort.SliceStable(res.Notes, func(i, j int) bool { return res.Notes[i].Date > res.Notes[j].Date })
+
+	memos, err := s.ListMemos(ctx)
+	if err != nil {
+		return res, err
+	}
+	for _, m := range memos {
+		if matchesAll(Fold(m.Body), terms) {
+			res.Memos = append(res.Memos, m)
+		}
+	}
 	return res, nil
 }
 

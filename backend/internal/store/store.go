@@ -52,9 +52,11 @@ func (s *Store) CalendarSummary(ctx context.Context, from, to string) ([]DaySumm
 			GROUP BY plan_date
 			UNION ALL
 			SELECT date, 0, 0, 1 FROM day_notes WHERE date BETWEEN ? AND ?
+			UNION ALL
+			SELECT date, 0, 0, 1 FROM memos WHERE date BETWEEN ? AND ?
 		)
 		GROUP BY d
-		ORDER BY d`, from, to, from, to)
+		ORDER BY d`, from, to, from, to, from, to)
 	if err != nil {
 		return nil, err
 	}

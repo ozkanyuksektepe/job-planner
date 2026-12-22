@@ -1,5 +1,6 @@
 import { forwardRef, useImperativeHandle, useRef, useState } from 'react'
-import { renderMarkdown, toggleChecklistLine } from '../lib/markdown'
+import { hasTable, renderMarkdown, toggleChecklistLine } from '../lib/markdown'
+import { pasteFormatted } from '../lib/paste'
 import { cn } from './ui'
 
 type Props = {
@@ -42,7 +43,9 @@ const MarkdownField = forwardRef<MarkdownFieldHandle, Props>(function MarkdownFi
 
   if (editing || !value.trim()) {
     return (
+      <>
       <textarea
+        onPaste={pasteFormatted}
         ref={area}
         id={id}
         value={value}
@@ -60,6 +63,8 @@ const MarkdownField = forwardRef<MarkdownFieldHandle, Props>(function MarkdownFi
         placeholder={placeholder}
         className={className}
       />
+      {hasTable(value) && <TablePreview value={value} className={viewClassName} />}
+      </>
     )
   }
 
@@ -92,6 +97,16 @@ const MarkdownField = forwardRef<MarkdownFieldHandle, Props>(function MarkdownFi
 })
 
 export default MarkdownField
+
+/** A table is hard to read as typed, so it is shown rendered under the box while editing. */
+export function TablePreview({ value, className }: { value: string; className?: string }) {
+  return (
+    <div className={cn('md border-t border-dashed border-zinc-200', className)}>
+      <span className="block text-[11px] font-semibold tracking-wider text-zinc-400 uppercase">Önizleme</span>
+      {renderMarkdown(value, { plainLinks: true })}
+    </div>
+  )
+}
 
 /** One line under a Markdown box saying what it understands. */
 export function MarkdownHint({ className }: { className?: string }) {

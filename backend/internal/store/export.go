@@ -11,6 +11,7 @@ type Export struct {
 	Projects    []Project    `json:"projects"`
 	Tasks       []Task       `json:"tasks"`
 	Notes       []DayNote    `json:"notes"`
+	Memos       []Memo       `json:"memos"`
 	Recurrences []Recurrence `json:"recurrences"`
 	Subtasks    []Subtask    `json:"subtasks"`
 	Templates   []Template   `json:"templates"`
@@ -23,6 +24,9 @@ func (s *Store) Export(ctx context.Context) (Export, error) {
 		return out, err
 	}
 	if out.Notes, err = s.ListDayNotes(ctx); err != nil {
+		return out, err
+	}
+	if out.Memos, err = s.ListMemos(ctx); err != nil {
 		return out, err
 	}
 	if out.Recurrences, err = s.ListRecurrences(ctx); err != nil {

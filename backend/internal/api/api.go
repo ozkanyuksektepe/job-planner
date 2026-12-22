@@ -59,6 +59,10 @@ func (a *API) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/notes", a.listNotes)
 	mux.HandleFunc("GET /api/notes/{date}", a.getNote)
 	mux.HandleFunc("PUT /api/notes/{date}", a.putNote)
+	mux.HandleFunc("GET /api/memos", a.listMemos)
+	mux.HandleFunc("POST /api/memos", a.createMemo)
+	mux.HandleFunc("PUT /api/memos/{id}", a.updateMemo)
+	mux.HandleFunc("DELETE /api/memos/{id}", a.deleteMemo)
 
 	mux.HandleFunc("GET /api/projects", a.listProjects)
 	mux.HandleFunc("POST /api/projects", a.createProject)

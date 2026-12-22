@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query'
-import {
+import { type MemoInput,
   api,
   type NewProject,
   type NewTask,
@@ -17,6 +17,7 @@ import {
   type TrashList,
 } from './api'
 import { isClosed } from './tasks'
+import { todayKey } from './dates'
 import { toast } from './toast'
 
 /** Mutations whose callers show their own error; the rest get a toast (see main.tsx). */
@@ -31,6 +32,7 @@ export const qk = {
   note: (date: string) => ['notes', date] as const,
   notesAll: ['notes'] as const,
   notesList: ['notes', 'list'] as const,
+  memos: ['notes', 'memos'] as const,
   search: (q: string) => ['search', q] as const,
   searchAll: ['search'] as const,
   stats: (today: string, days: number) => ['stats', today, days] as const,
@@ -154,6 +156,35 @@ export function useSaveNote(date: string) {
   })
 }
 
+export function useMemos() {
+  return useQuery({ queryKey: qk.memos, queryFn: api.memos })
+}
+
+function useInvalidateMemos() {
+  const qc = useQueryClient()
+  return () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: qk.memos }),
+      qc.invalidateQueries({ queryKey: qk.calendarAll }),
+      qc.invalidateQueries({ queryKey: qk.searchAll }),
+    ])
+}
+
+/** Creates a note dated today, or (with an id) rewrites one. */
+export function useSaveMemo() {
+  const invalidate = useInvalidateMemos()
+  return useMutation({
+    mutationFn: ({ id, ...memo }: MemoInput & { id?: number }) =>
+      id === undefined ? api.createMemo({ ...memo, date: todayKey() }) : api.updateMemo(id, memo),
+    onSuccess: invalidate,
+  })
+}
+
+export function useDeleteMemo() {
+  const invalidate = useInvalidateMemos()
+  return useMutation({ mutationFn: (id: number) => api.deleteMemo(id), onSettled: invalidate })
+}
+
 // ---- task mutations ----
 
 function useInvalidateAll() {
@@ -168,6 +199,7 @@ function useInvalidateAll() {
       qc.invalidateQueries({ queryKey: qk.trash }),
       qc.invalidateQueries({ queryKey: qk.reviewAll }),
       qc.invalidateQueries({ queryKey: qk.tags }),
+      qc.invalidateQueries({ queryKey: qk.memos }),
     ])
 }
 

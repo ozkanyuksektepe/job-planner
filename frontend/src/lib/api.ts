@@ -161,7 +161,18 @@ export type Project = {
 export type NewProject = { name: string; description?: string; color?: string; due_date?: string | null }
 export type ProjectPatch = Partial<Pick<Project, 'name' | 'description' | 'color' | 'archived' | 'due_date'>>
 
-export type SearchResult = { tasks: Task[]; projects: Project[]; notes: DayNote[] }
+export type SearchResult = { tasks: Task[]; projects: Project[]; notes: DayNote[]; memos: Memo[] }
+
+/** A note written on the notes page; `date` is the day it was written. */
+export type Memo = {
+  id: number
+  date: string
+  project_id: number | null
+  body: string
+  created_at: string
+  updated_at: string
+}
+export type MemoInput = { project_id: number | null; body: string }
 
 export type Stats = {
   by_status: Record<TaskStatus, number>
@@ -283,6 +294,13 @@ export const api = {
   note: (date: string) => request<DayNote>(`/api/notes/${date}`),
   putNote: (date: string, body: string) =>
     request<DayNote>(`/api/notes/${date}`, { method: 'PUT', body: JSON.stringify({ body }) }),
+
+  memos: () => request<Memo[]>('/api/memos'),
+  createMemo: (memo: MemoInput & { date: string }) =>
+    request<Memo>('/api/memos', { method: 'POST', body: JSON.stringify(memo) }),
+  updateMemo: (id: number, memo: MemoInput) =>
+    request<Memo>(`/api/memos/${id}`, { method: 'PUT', body: JSON.stringify(memo) }),
+  deleteMemo: (id: number) => request<void>(`/api/memos/${id}`, { method: 'DELETE' }),
 
   projects: () => request<Project[]>('/api/projects'),
   project: (id: number) => request<Project>(`/api/projects/${id}`),

@@ -217,3 +217,14 @@ body[data-bulk-bar] .toaster {
 }
 .md .md-quote { border-left: 3px solid var(--color-zinc-200); padding-left: 0.75rem; color: var(--color-zinc-500); }
 .md .md-hr { border: 0; border-top: 1px solid var(--color-zinc-200); }
+/* Spaces and tabs stay as typed or pasted. */
+.md p, .md li, .md th, .md td { white-space: pre-wrap; tab-size: 4; }
+.md .md-table { overflow-x: auto; }
+.md table { border-collapse: collapse; font-size: 0.8125rem; line-height: 1.5; }
+.md th, .md td {
+  border: 1px solid var(--color-zinc-200);
+  padding: 0.3rem 0.6rem;
+  text-align: left;
+  vertical-align: top;
+}
+.md th { background: var(--color-zinc-50); font-weight: 600; color: var(--color-zinc-900); }

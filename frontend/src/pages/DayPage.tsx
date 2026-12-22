@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import Layout from '../components/Layout'
 import DayTasks from '../components/DayTasks'
+import DayMemos from '../components/DayMemos'
 import DayNote from '../components/DayNote'
 import WeekStrip from '../components/WeekStrip'
 import { QUICK_ADD_ID } from '../components/QuickAdd'
@@ -113,7 +114,12 @@ export default function DayPage() {
           <WeekStrip day={day} />
         </div>
 
-        <DayTasks key={key} date={key} aside={<DayNote date={key} />} />
+        <DayTasks key={key} date={key} aside={
+            <>
+              <DayNote date={key} />
+              <DayMemos date={key} />
+            </>
+          } />
       </Page>
     </Layout>
   )

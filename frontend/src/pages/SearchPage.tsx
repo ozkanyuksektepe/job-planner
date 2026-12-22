@@ -26,7 +26,7 @@ export default function SearchPage() {
 
   const { data, isFetching } = useSearch(q)
   const terms = searchTerms(q)
-  const count = data ? data.tasks.length + data.projects.length + data.notes.length : 0
+  const count = data ? data.tasks.length + data.projects.length + data.notes.length + data.memos.length : 0
 
   // Nothing found: offer to add what was searched as a task for today.
   const create = useCreateTask()
@@ -124,8 +124,21 @@ export default function SearchPage() {
                   highlight={terms}
                 />
 
-                {data.notes.length > 0 && (
-                  <ResultGroup title="Notlar" count={data.notes.length}>
+                {data.notes.length + data.memos.length > 0 && (
+                  <ResultGroup title="Notlar" count={data.notes.length + data.memos.length}>
+                    {data.memos.map((m) => (
+                      <ResultLink key={`memo-${m.id}`} to={`/notlar?not=${m.id}`} align="start">
+                        <NotebookPen className="mt-0.5 size-4 shrink-0 text-zinc-400" />
+                        <span className="min-w-0 flex-1">
+                          <span className="mb-1 block text-xs font-medium text-zinc-500">
+                            {formatLongDate(parseKey(m.date)!)}
+                          </span>
+                          <span className="block text-sm leading-relaxed whitespace-pre-line text-zinc-700">
+                            <Highlight text={snippet(m.body, terms)} terms={terms} />
+                          </span>
+                        </span>
+                      </ResultLink>
+                    ))}
                     {data.notes.map((n) => (
                       <ResultLink key={n.date} to={`/gun/${n.date}`} align="start">
                         <NotebookPen className="mt-0.5 size-4 shrink-0 text-zinc-400" />

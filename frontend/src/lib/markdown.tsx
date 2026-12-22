@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 
 // A small Markdown subset rendered straight to React elements (never to HTML strings, so
 // nothing typed can inject markup). Blocks: # headings, - / * / 1. lists, - [ ] checklists,
-// > quotes, ``` code, --- rules, paragraphs (single line breaks kept). Inline: **bold**,
+// > quotes, ``` code, --- rules, | tables |, paragraphs (single line breaks kept). Inline: **bold**,
 // *italic* / _italic_, ~~strike~~, `code`, [text](url) and bare http(s) links.
 
 export type MarkdownOptions = {
@@ -15,6 +15,20 @@ export type MarkdownOptions = {
 const CHECK_RE = /^(\s*[-*]\s+)\[( |x|X)\](\s+|$)/
 const BULLET_RE = /^\s*[-*+]\s+/
 const ORDERED_RE = /^\s*(\d+)[.)]\s+/
+const TABLE_ROW_RE = /^\s*\|/
+/** The line under a table's header: |---|:--:| */
+const TABLE_RULE_RE = /^\s*\|(\s*:?-+:?\s*\|)+\s*$/
+
+const startsTable = (lines: string[], i: number) => TABLE_ROW_RE.test(lines[i]) && TABLE_RULE_RE.test(lines[i + 1] ?? '')
+
+const cellsOf = (row: string) =>
+  row
+    .trim()
+    .replace(/^\||(?<!\\)\|$/g, '')
+    .split(/(?<!\\)\|/)
+    .map((c) => c.trim().replace(/\\\|/g, '|'))
+
+export const hasTable = (src: string) => src.split('\n').some((_l, i, lines) => startsTable(lines, i))
 
 /** Flips the checklist box on a line of the source. */
 export function toggleChecklistLine(src: string, line: number): string {
@@ -30,6 +44,8 @@ export function toggleChecklistLine(src: string, line: number): string {
 export function plainText(src: string): string {
   return src
     .split('\n')
+    .filter((l) => !TABLE_RULE_RE.test(l))
+    .map((l) => (TABLE_ROW_RE.test(l) ? cellsOf(l).join(' ').replace(/<br\s*\/?>/g, ' ') : l))
     .map((l) =>
       l
         .replace(/^\s*#{1,6}\s+/, '')
@@ -105,7 +121,7 @@ function inline(text: string, opts: MarkdownOptions, key = 'i'): ReactNode[] {
   return out
 }
 
-type ListItem = { line: number; text: string; check?: boolean }
+type ListItem = { line: number; text: string; depth: number; check?: boolean }
 
 /** Renders Markdown source as React elements. */
 export function renderMarkdown(src: string, opts: MarkdownOptions = {}): ReactNode[] {
@@ -179,6 +195,47 @@ export function renderMarkdown(src: string, opts: MarkdownOptions = {}): ReactNo
       continue
     }
 
+    if (startsTable(lines, i)) {
+      flushPara()
+      const k = `t${i}`
+      const align = cellsOf(lines[i + 1]).map((c) =>
+        c.endsWith(':') ? (c.startsWith(':') ? ('center' as const) : ('right' as const)) : undefined,
+      )
+      const head = cellsOf(lines[i])
+      const rows: string[][] = []
+      i += 2
+      while (i < lines.length && TABLE_ROW_RE.test(lines[i])) rows.push(cellsOf(lines[i++]))
+      const cell = (text: string, key: string) =>
+        text.split(/<br\s*\/?>/).flatMap((part, j) => [...(j ? [<br key={`${key}-br${j}`} />] : []), ...inline(part, opts, `${key}-${j}`)])
+      out.push(
+        <div key={k} className="md-table">
+          <table>
+            <thead>
+              <tr>
+                {head.map((c, x) => (
+                  <th key={x} style={{ textAlign: align[x] }}>
+                    {cell(c, `${k}-h${x}`)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, y) => (
+                <tr key={y}>
+                  {head.map((_h, x) => (
+                    <td key={x} style={{ textAlign: align[x] }}>
+                      {cell(r[x] ?? '', `${k}-${y}-${x}`)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>,
+      )
+      continue
+    }
+
     const ordered = ORDERED_RE.test(line)
     if (BULLET_RE.test(line) || ordered) {
       flushPara()
@@ -187,16 +244,24 @@ export function renderMarkdown(src: string, opts: MarkdownOptions = {}): ReactNo
       while (i < lines.length && (ordered ? ORDERED_RE.test(lines[i]) : BULLET_RE.test(lines[i]))) {
         const l = lines[i]
         const c = l.match(CHECK_RE)
-        if (c) items.push({ line: i, text: l.slice(c[0].length), check: c[2] !== ' ' })
-        else items.push({ line: i, text: l.replace(ordered ? ORDERED_RE : BULLET_RE, '') })
+        // Two spaces (or a tab) of indent make one level.
+        const depth = Math.floor(l.match(/^\s*/)![0].replace(/\t/g, '  ').length / 2)
+        if (c) items.push({ line: i, depth, text: l.slice(c[0].length), check: c[2] !== ' ' })
+        else items.push({ line: i, depth, text: l.replace(ordered ? ORDERED_RE : BULLET_RE, '') })
         i++
       }
       const isChecklist = items.every((it) => it.check !== undefined)
       const body = items.map((it) => {
         const k = `li${it.line}`
-        if (it.check === undefined) return <li key={k}>{inline(it.text, opts, k)}</li>
+        const indent = it.depth ? { marginLeft: `${it.depth * 1.25}rem` } : undefined
+        if (it.check === undefined)
+          return (
+            <li key={k} style={indent}>
+              {inline(it.text, opts, k)}
+            </li>
+          )
         return (
-          <li key={k} className="md-check">
+          <li key={k} className="md-check" style={indent && { marginLeft: `${it.depth * 1.25 - (isChecklist ? 0 : 1.25)}rem` }}>
             <input
               type="checkbox"
               checked={it.check}

@@ -38,6 +38,7 @@ import { tagHref } from '../lib/tags'
 import { STATUS_DOT, STATUS_LABEL } from '../lib/tasks'
 import { useTheme } from '../lib/theme'
 import { toast } from '../lib/toast'
+import { plainText } from '../lib/markdown'
 
 type Item = {
   id: string
@@ -303,6 +304,17 @@ function Palette({ onNewProject }: { onNewProject: () => void }) {
         icon: NotebookPen,
         hint: <span className="text-xs text-zinc-400">{formatShortDate(parseKey(n.date)!)}</span>,
         run: go(`/gun/${n.date}#gunun-notu`),
+      })
+    }
+
+    for (const m of found?.memos.slice(0, 3) ?? []) {
+      out.push({
+        id: `memo-${m.id}`,
+        group: 'Notlar',
+        label: <span className="truncate">{plainText(m.body.split('\n')[0])}</span>,
+        icon: NotebookPen,
+        hint: <span className="text-xs text-zinc-400">{formatShortDate(parseKey(m.date)!)}</span>,
+        run: go(`/notlar?not=${m.id}`),
       })
     }
 
