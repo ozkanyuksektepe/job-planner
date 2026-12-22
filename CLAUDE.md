@@ -73,6 +73,7 @@ Go Homebrew ile kurulu: `/opt/homebrew/bin/go` (Makefile PATH'e ekler). Veritaba
 Kullanıcının günlük kullandığı hali `~/Applications/jobPlanner.app`'tir; **gerçek verisi** `~/Library/Application Support/jobPlanner/` altında (`jobplanner.db`, `backups/`). Repo kökündeki `jobplanner.db` yalnızca geliştirme kopyasıdır; ikisi eşitlenmez. Kurulum veriyi yalnızca ilk seferde kopyalar, sonraki kurulumlar veriye dokunmaz.
 
 - `main.swift`: tek pencere (WKWebView) + Go sunucusu çocuk süreç (`Contents/MacOS/jobplanner-server -with-parent`, port 48620, doluysa sonraki 4). Pencere kapanınca her şey kapanır: odak bırakılır, `pagehide` ile bekleyen silmeler gönderilir, süren istekler beklenir, sonra sunucu durur. `-with-parent`: dinlemeye başlayınca stdout'a `ready` yazar, stdin kapanınca (uygulama çökse de) düzgün kapanır.
+- macOS'un akıllı tire ve tırnak dönüştürmesi kapalıdır (`---` uzun tireye dönüp tabloyu bozmasın); Markdown tablo çizgisi yine de `—`/`–` kabul eder.
 - Dış bağlantılar varsayılan tarayıcıda açılır, indirmeler kayıt penceresi sorar. Masaüstü bildirimi yok (`window.Notification` silinir), hatırlatmalar uygulama içi bildirimdir.
 - Günlük: `~/Library/Logs/jobPlanner.log`. Deneme için `JOBPLANNER_DB` ve `JOBPLANNER_PORT` ortam değişkenleri. `icon.swift` simgeyi çizer, `install.sh` kurar.
 

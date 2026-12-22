@@ -16,8 +16,8 @@ const CHECK_RE = /^(\s*[-*]\s+)\[( |x|X)\](\s+|$)/
 const BULLET_RE = /^\s*[-*+]\s+/
 const ORDERED_RE = /^\s*(\d+)[.)]\s+/
 const TABLE_ROW_RE = /^\s*\|/
-/** The line under a table's header: |---|:--:| */
-const TABLE_RULE_RE = /^\s*\|(\s*:?-+:?\s*\|)+\s*$/
+/** The line under a table's header: |---|:--:| (macOS may have turned --- into a long dash). */
+const TABLE_RULE_RE = /^\s*\|(\s*:?[-–—]+:?\s*\|)+\s*$/
 
 const startsTable = (lines: string[], i: number) => TABLE_ROW_RE.test(lines[i]) && TABLE_RULE_RE.test(lines[i + 1] ?? '')
 

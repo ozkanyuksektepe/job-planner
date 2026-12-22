@@ -97,6 +97,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     // MARK: Window
 
     private func buildWindow() {
+        // Keep what is typed or pasted as it is: macOS would turn the --- of a table or rule into a
+        // long dash and straight quotes into curly ones.
+        UserDefaults.standard.register(defaults: [
+            "WebAutomaticDashSubstitutionEnabled": false,
+            "WebAutomaticQuoteSubstitutionEnabled": false,
+        ])
         let config = WKWebViewConfiguration()
         // Counts running requests so quitting can wait for the last save.
         config.userContentController.addUserScript(WKUserScript(source: """
