@@ -49,7 +49,7 @@ import Logo from '../components/Logo'
 import ThemeToggle from '../components/ThemeToggle'
 import QuickAdd from '../components/QuickAdd'
 import { cn, Kbd, ViewSwitch, type ViewOption } from '../components/ui'
-import { PRIORITY_COLOR, PRIORITY_LABEL, STATUS_DOT, STATUS_LABEL, isClosed } from '../lib/tasks'
+import { NO_PROJECT_COLOR, PRIORITY_COLOR, PRIORITY_LABEL, STATUS_DOT, STATUS_LABEL, isClosed } from '../lib/tasks'
 import { formatDuration, formatHours, totalEstimate } from '../lib/time'
 
 const monthNameFmt = new Intl.DateTimeFormat('tr-TR', { month: 'long' })
@@ -537,8 +537,6 @@ function TopLink({ to, icon, label, children }: { to: string; icon: ReactNode; l
   )
 }
 
-/** Label color for tasks without a project. */
-const NO_PROJECT_COLOR = '#a1a1aa'
 const MAX_LABELS = 3
 
 function DayCell({

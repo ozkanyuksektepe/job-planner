@@ -8,6 +8,7 @@ import { isClosed } from '../lib/tasks'
 import Celebration from './Celebration'
 import DayClose from './DayClose'
 import DayLoad from './DayLoad'
+import DayTimeline, { timelineTasks } from './DayTimeline'
 import DueSoon from './DueSoon'
 import Progress from './Progress'
 import QuickAdd, { QUICK_ADD_ID } from './QuickAdd'
@@ -19,25 +20,30 @@ import { Button, buttonClass, Columns, EmptyState, Spinner } from './ui'
 
 /**
  * The day's tasks. The day's summary and the add box take the full width; below them the open
- * tasks with the closed ones beside them, or all of them as a board.
+ * tasks with the closed ones beside them, all of them as a board, or by the hour.
  */
 export default function DayTasks({ date, view }: { date: string; view: TaskView }) {
   const { data: tasks, isPending, error } = useDayTasks(date)
   const reorder = useReorderTasks(date)
   const [expanded, setExpanded] = useState<number | null>(null)
   const toggle = (id: number) => setExpanded((cur) => (cur === id ? null : id))
-  const [boardOpen, setBoardOpen] = useState<number | null>(null)
+  const [dialogOpen, setDialogOpen] = useState<number | null>(null)
 
   const board = view === 'board'
   const list = tasks ?? []
   const open = list.filter((t) => !isClosed(t.status))
   const closed = list.filter((t) => isClosed(t.status))
   const cancelled = list.filter((t) => t.status === 'cancelled')
+  const timeline = timelineTasks(list)
   const isToday = date === todayKey()
   const { data: overdueData } = useTasks({ overdue: date }, isToday)
   const overdue = isToday ? (overdueData ?? []) : []
   // In the order shown, so a Shift-click picks what lies between.
-  const shown = board ? [...boardColumns(list).flatMap((c) => c.tasks), ...cancelled] : [...open, ...closed]
+  const shown = board
+    ? [...boardColumns(list).flatMap((c) => c.tasks), ...cancelled]
+    : view === 'time'
+      ? timeline.shown
+      : [...open, ...closed]
 
   const closedSection = (
     <TaskSection
@@ -56,10 +62,10 @@ export default function DayTasks({ date, view }: { date: string; view: TaskView 
       <TaskCursorProvider key={date}>
         <OpenTaskFromUrl
           // Called with the first render's values, before the tasks are loaded: it cannot look the task up.
-          // The row opens if there is one (overdue, cancelled), else the board's dialog.
+          // The row opens if there is one (overdue, cancelled), else the dialog of the board or the timeline.
           open={(id) => {
             setExpanded(id)
-            if (board) setBoardOpen(id)
+            if (view !== 'list') setDialogOpen(id)
           }}
         />
         <div className="space-y-6">
@@ -85,11 +91,23 @@ export default function DayTasks({ date, view }: { date: string; view: TaskView 
 
           {isPending ? (
             <Spinner />
+          ) : view === 'time' ? (
+            <>
+              <DayTimeline date={date} tasks={list} isToday={isToday} openId={dialogOpen} onOpen={setDialogOpen} />
+              <TaskSection
+                title="Diğer kapananlar"
+                tasks={timeline.rest}
+                context="day"
+                expanded={expanded}
+                onToggle={toggle}
+                collapsible
+              />
+            </>
           ) : tasks && tasks.length === 0 ? (
             <EmptyDay date={date} />
           ) : board ? (
             <>
-              <TaskBoard tasks={list} context="day" openId={boardOpen} onOpen={setBoardOpen} />
+              <TaskBoard tasks={list} context="day" openId={dialogOpen} onOpen={setDialogOpen} />
               <TaskSection
                 title="İptal edilenler"
                 tasks={cancelled}

@@ -88,7 +88,7 @@ export default function DayPage() {
           title={formatLongDate(day)}
           actions={
             <>
-              <TaskViewSwitch view={view} onChange={setView} />
+              <TaskViewSwitch view={view} onChange={setView} day />
               <DayNoteButton date={key} open={noteOpen} onToggle={() => setNote({ date: key, open: !noteOpen })} />
               <Link to="/notlar" className={buttonClass('secondary', 'md')}>
                 <NotebookText className="size-4" />

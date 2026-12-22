@@ -20,6 +20,10 @@ type Props = {
   onEscape?: () => void
   /** New tasks have no day unless one is typed (the Sonra page): no date picker. */
   undated?: boolean
+  /** Time of new tasks unless one is typed (the day's timeline). */
+  time?: string
+  /** Called once a task was added. */
+  onAdded?: () => void
   /** Tags every new task gets (the tag page). */
   tags?: string[]
 }
@@ -27,7 +31,7 @@ type Props = {
 const pickerClass =
   'h-7 shrink-0 cursor-pointer rounded-md border-0 bg-zinc-100 px-2 text-xs text-zinc-600 outline-none hover:bg-zinc-200/70 focus:ring-2 focus:ring-zinc-900/10'
 
-export default function QuickAdd({ date, projectId, autoFocus, onEscape, undated, tags: fixedTags }: Props) {
+export default function QuickAdd({ date, projectId, autoFocus, onEscape, undated, time, onAdded, tags: fixedTags }: Props) {
   const [title, setTitle] = useState('')
   const [pickedProject, setPickedProject] = useState<number | null>(null)
   const [pickedDate, setPickedDate] = useState('')
@@ -75,10 +79,11 @@ export default function QuickAdd({ date, projectId, autoFocus, onEscape, undated
     // put the text back if saving fails and nothing new was typed.
     setTitle('')
     setIgnored(new Set())
-    const toast_ = () => {
+    const added = () => {
       // A typed date can send the task away from the page it was typed on.
       if ((date || undated) && parsed.date && parsed.date.key !== date)
         toast({ message: `Görev eklendi: ${parsed.date.label}` })
+      onAdded?.()
     }
     if (parsed.template) {
       // The template fills in what was not typed; the rest of the text is added to its title.
@@ -91,12 +96,12 @@ export default function QuickAdd({ date, projectId, autoFocus, onEscape, undated
             title: templateTitle(parsed.template, parsed.title),
             ...(project != null && { project_id: project }),
             ...(parsed.priority && { priority: parsed.priority.value }),
-            ...(parsed.time && { plan_time: parsed.time }),
+            ...((parsed.time ?? time) && { plan_time: parsed.time ?? time }),
             ...(parsed.estimate && { estimate_minutes: parsed.estimate.minutes }),
             tags: [...(fixedTags ?? []), ...parsed.tags],
           },
         },
-        { onSuccess: toast_, onError: () => setTitle((cur) => cur || raw) },
+        { onSuccess: added, onError: () => setTitle((cur) => cur || raw) },
       )
       return
     }
@@ -106,12 +111,12 @@ export default function QuickAdd({ date, projectId, autoFocus, onEscape, undated
         plan_date: planDate,
         project_id: parsed.project?.id ?? projectId ?? pickedProject,
         priority: parsed.priority?.value ?? 0,
-        plan_time: parsed.time ?? null,
+        plan_time: parsed.time ?? time ?? null,
         estimate_minutes: parsed.estimate?.minutes ?? null,
         tags: [...new Set([...(fixedTags ?? []), ...parsed.tags])],
       },
       {
-        onSuccess: toast_,
+        onSuccess: added,
         onError: () => setTitle((cur) => cur || raw),
       },
     )

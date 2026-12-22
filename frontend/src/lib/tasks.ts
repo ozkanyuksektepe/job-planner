@@ -120,3 +120,6 @@ export const isClosed = (s: TaskStatus) => s === 'done' || s === 'cancelled'
 export const POSTPONE_SHOW = 2
 /** …and from this many it is flagged: worth splitting up or dropping. */
 export const POSTPONE_WARN = 4
+
+/** Stands for the project color of tasks without a project. */
+export const NO_PROJECT_COLOR = '#a1a1aa'

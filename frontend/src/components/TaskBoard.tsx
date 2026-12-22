@@ -1,5 +1,5 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
-import { Check, List, SquareKanban } from 'lucide-react'
+import { CalendarClock, Check, List, SquareKanban } from 'lucide-react'
 import {
   DndContext,
   DragOverlay,
@@ -21,15 +21,20 @@ import { TaskEditor, TaskMeta } from './TaskItem'
 import { useTaskActions, useTaskRow } from './useTaskRow'
 import { Button, ViewSwitch, cn, type ViewOption } from './ui'
 
-export type TaskView = 'list' | 'board'
+export type TaskView = 'list' | 'board' | 'time'
 const VIEWS: ViewOption<TaskView>[] = [
   { value: 'list', label: 'Liste', title: 'Liste görünümü', icon: List },
   { value: 'board', label: 'Pano', title: 'Pano (kanban) görünümü', icon: SquareKanban },
 ]
+/** The hours of a day; only the day page has it. */
+const TIME_VIEW: ViewOption<TaskView> = { value: 'time', label: 'Saat', title: 'Saat çizelgesi', icon: CalendarClock }
 
-/** Whether a page shows its tasks as a list or a board; remembered under the given key. */
+/** How a page shows its tasks; remembered under the given key. */
 export function useTaskView(storageKey: string) {
-  const [view, setView] = useState<TaskView>(() => (localStorage.getItem(storageKey) === 'board' ? 'board' : 'list'))
+  const [view, setView] = useState<TaskView>(() => {
+    const saved = localStorage.getItem(storageKey)
+    return saved === 'board' || saved === 'time' ? saved : 'list'
+  })
   return [
     view,
     (v: TaskView) => {
@@ -39,8 +44,16 @@ export function useTaskView(storageKey: string) {
   ] as const
 }
 
-export function TaskViewSwitch({ view, onChange }: { view: TaskView; onChange: (v: TaskView) => void }) {
-  return <ViewSwitch value={view} options={VIEWS} onChange={onChange} />
+export function TaskViewSwitch({
+  view,
+  onChange,
+  day,
+}: {
+  view: TaskView
+  onChange: (v: TaskView) => void
+  day?: boolean
+}) {
+  return <ViewSwitch value={view} options={day ? [...VIEWS, TIME_VIEW] : VIEWS} onChange={onChange} />
 }
 
 /** The board's columns, in flow order. Cancelled tasks are not on the board. */
@@ -83,12 +96,6 @@ export default function TaskBoard({
   const [allDone, setAllDone] = useState(context === 'day')
 
   const columns = boardColumns(tasks)
-  const open = openId != null ? columns.flatMap((c) => c.tasks).find((t) => t.id === openId) : undefined
-  // The open task left the board (deleted, cancelled, other project): an undo must not reopen it.
-  const gone = openId != null && !open
-  useEffect(() => {
-    if (gone) setOpenId(null)
-  }, [gone, setOpenId])
 
   const onDragEnd = (e: DragEndEvent) => {
     setDragging(null)
@@ -153,10 +160,32 @@ export default function TaskBoard({
         </DragOverlay>
       </DndContext>
 
-      <Modal open={!!open} onClose={() => setOpenId(null)} title="Görevi düzenle" wide>
-        {open && <CardEditor key={open.id} task={open} onClose={() => setOpenId(null)} />}
-      </Modal>
+      <TaskDialog tasks={tasks} openId={openId} onOpen={setOpenId} />
     </section>
+  )
+}
+
+/** The editor of the card or block that was clicked. */
+export function TaskDialog({
+  tasks,
+  openId,
+  onOpen: setOpenId,
+}: {
+  tasks: Task[]
+  openId: number | null
+  onOpen: (id: number | null) => void
+}) {
+  // Cancelled tasks are on the page as rows, which open in place.
+  const open = openId != null ? tasks.find((t) => t.id === openId && t.status !== 'cancelled') : undefined
+  // The open task left the page (deleted, cancelled, other project): an undo must not reopen it.
+  const gone = openId != null && !open
+  useEffect(() => {
+    if (gone) setOpenId(null)
+  }, [gone, setOpenId])
+  return (
+    <Modal open={!!open} onClose={() => setOpenId(null)} title="Görevi düzenle" wide>
+      {open && <CardEditor key={open.id} task={open} onClose={() => setOpenId(null)} />}
+    </Modal>
   )
 }
 
@@ -196,7 +225,7 @@ function Column({
   )
 }
 
-function BoardCard({
+export function BoardCard({
   task,
   context,
   onOpen,
@@ -255,7 +284,7 @@ function BoardCard({
 }
 
 /** The card as drawn, on the board and under the pointer while dragged. */
-function CardFace({
+export function CardFace({
   task,
   context,
   active,
