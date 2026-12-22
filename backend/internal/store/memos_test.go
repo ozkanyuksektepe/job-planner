@@ -12,18 +12,18 @@ func TestMemos(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.CreateMemo(ctx, "2026-03-05", nil, "  "); err == nil {
+	if _, err := s.CreateMemo(ctx, "2026-03-05", nil, nil, "  "); err == nil {
 		t.Fatal("blank memo accepted")
 	}
 	missing := p.ID + 100
-	if _, err := s.CreateMemo(ctx, "2026-03-05", &missing, "x"); err == nil {
+	if _, err := s.CreateMemo(ctx, "2026-03-05", &missing, nil, "x"); err == nil {
 		t.Fatal("unknown project accepted")
 	}
-	m, err := s.CreateMemo(ctx, "2026-03-05", &p.ID, "| Ürün | Fiyat |\n| --- | --- |\n| Çay | 5 |")
+	m, err := s.CreateMemo(ctx, "2026-03-05", &p.ID, nil, "| Ürün | Fiyat |\n| --- | --- |\n| Çay | 5 |")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.CreateMemo(ctx, "2026-03-05", nil, "ikinci"); err != nil {
+	if _, err := s.CreateMemo(ctx, "2026-03-05", nil, nil, "ikinci"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -39,7 +39,7 @@ func TestMemos(t *testing.T) {
 	if err := s.DeleteProject(ctx, p.ID); err != nil {
 		t.Fatal(err)
 	}
-	m, err = s.UpdateMemo(ctx, m.ID, nil, "yeni")
+	m, err = s.UpdateMemo(ctx, m.ID, nil, nil, "yeni")
 	if err != nil || m.Body != "yeni" || m.ProjectID != nil || m.Date != "2026-03-05" {
 		t.Fatalf("update: %+v %v", m, err)
 	}

@@ -5,6 +5,7 @@ import "net/http"
 type memoInput struct {
 	Date      string `json:"date"` // create only: the client's local date
 	ProjectID *int64 `json:"project_id"`
+	TopicID   *int64 `json:"topic_id"`
 	Body      string `json:"body"`
 }
 
@@ -17,13 +18,13 @@ func (a *API) listMemos(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, memos)
 }
 
-// POST /api/memos {date, project_id?, body}
+// POST /api/memos {date, project_id?, topic_id?, body}
 func (a *API) createMemo(w http.ResponseWriter, r *http.Request) {
 	var in memoInput
 	if !decode(w, r, &in) {
 		return
 	}
-	m, err := a.store.CreateMemo(r.Context(), in.Date, in.ProjectID, in.Body)
+	m, err := a.store.CreateMemo(r.Context(), in.Date, in.ProjectID, in.TopicID, in.Body)
 	if err != nil {
 		handleErr(w, err)
 		return
@@ -31,7 +32,7 @@ func (a *API) createMemo(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, m)
 }
 
-// PUT /api/memos/{id} {project_id, body}
+// PUT /api/memos/{id} {project_id, topic_id, body}
 func (a *API) updateMemo(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -41,7 +42,7 @@ func (a *API) updateMemo(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	m, err := a.store.UpdateMemo(r.Context(), id, in.ProjectID, in.Body)
+	m, err := a.store.UpdateMemo(r.Context(), id, in.ProjectID, in.TopicID, in.Body)
 	if err != nil {
 		handleErr(w, err)
 		return

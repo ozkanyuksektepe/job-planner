@@ -1,8 +1,9 @@
 // The notes page and the note list show both kinds of note as one sortable list.
 
 import { useState } from 'react'
-import type { DayNote, Memo, Project } from './api'
-import { useMemos, useNotes, useProjects } from './hooks'
+import type { DayNote, Memo, Project, Topic } from './api'
+import { toKey } from './dates'
+import { useMemos, useNotes, useProjects, useTopics } from './hooks'
 
 export type NoteEntry = { date: string; memo: Memo; day?: undefined } | { date: string; memo?: undefined; day: DayNote }
 
@@ -49,14 +50,35 @@ export function sortNotes(entries: NoteEntry[], sort: NoteSort, projects: Projec
   })
 }
 
-/** All notes, unsorted; undefined while loading. */
-export function useNoteEntries(): { entries: NoteEntry[] | undefined; projects: Project[] } {
+/** A topic with how many notes it holds and the day of the latest (or the day it was opened). */
+export type TopicInfo = { topic: Topic; count: number; last: string }
+
+export const topicHref = (t: Topic) => `/notlar/liste?proje=${t.project_id}&baslik=${t.id}`
+
+/** Topics in the notes' order, by their latest note. */
+export function sortTopics(topics: Topic[], entries: NoteEntry[], sort: NoteSort, projects: Project[]): TopicInfo[] {
+  const list = topics
+    .map((topic) => {
+      const dates = entries.filter((e) => e.memo?.topic_id === topic.id).map((e) => e.date)
+      const opened = toKey(new Date(topic.created_at))
+      return { topic, count: dates.length, last: dates.length ? dates.reduce((a, b) => (a > b ? a : b)) : opened }
+    })
+    .sort((a, b) => b.last.localeCompare(a.last) || b.topic.id - a.topic.id)
+  if (sort === 'old') return list.reverse()
+  if (sort === 'new') return list
+  const name = (t: TopicInfo) => projects.find((p) => p.id === t.topic.project_id)?.name ?? ''
+  return list.sort((a, b) => name(a).localeCompare(name(b), 'tr') || a.topic.project_id - b.topic.project_id)
+}
+
+/** All notes and topics, unsorted; entries is undefined while any of it loads. */
+export function useNoteEntries(): { entries: NoteEntry[] | undefined; projects: Project[]; topics: Topic[] } {
   const { data: notes } = useNotes()
   const { data: memos } = useMemos()
   const { data: projects } = useProjects()
+  const { data: topics } = useTopics()
   const entries: NoteEntry[] | undefined =
-    notes && memos && projects
+    notes && memos && projects && topics
       ? [...memos.map((memo) => ({ date: memo.date, memo })), ...notes.map((day) => ({ date: day.date, day }))]
       : undefined
-  return { entries, projects: projects ?? [] }
+  return { entries, projects: projects ?? [], topics: topics ?? [] }
 }

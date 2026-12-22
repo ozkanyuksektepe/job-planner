@@ -4,23 +4,24 @@ import { ChevronRight, NotebookPen, Plus } from 'lucide-react'
 import Layout from '../components/Layout'
 import NoteComposer, { hasDraft } from '../components/NoteComposer'
 import NoteSortSelect from '../components/NoteSortSelect'
+import TopicSquares, { NOTE_GRID } from '../components/TopicSquares'
 import { Button, EmptyState, Page, PageHeader, SectionLabel, Spinner } from '../components/ui'
 import type { Project } from '../lib/api'
 import { plainText } from '../lib/markdown'
-import { sortNotes, useNoteEntries, useNoteSort, type NoteEntry } from '../lib/notes'
+import { sortNotes, sortTopics, useNoteEntries, useNoteSort, type NoteEntry } from '../lib/notes'
 import { formatLongDate, parseKey } from '../lib/dates'
 
-const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-3'
-
-/** Overview: a square per project, then a small square per note. Both open the note list. */
+/** Overview: squares for the projects, their topics, and the notes that are under no topic. */
 export default function NotesPage() {
-  const { entries, projects } = useNoteEntries()
+  const { entries, projects, topics } = useNoteEntries()
   const [sort, setSort] = useNoteSort()
   const [adding, setAdding] = useState(hasDraft)
 
   const count = (p: Project) => entries?.filter((e) => e.memo?.project_id === p.id).length ?? 0
   // Archived projects stay only while they hold notes.
   const squares = projects.filter((p) => !p.archived || count(p) > 0)
+
+  const loose = entries?.filter((e) => e.memo?.topic_id == null) ?? []
 
   const addButton = (
     <Button variant="primary" icon={Plus} onClick={() => setAdding(true)}>
@@ -31,7 +32,23 @@ export default function NotesPage() {
   return (
     <Layout active="notes">
       <Page wide>
-        <PageHeader title="Notlar" actions={!adding && addButton} />
+        <PageHeader title="Notlar" actions={
+            <>
+              {!!entries?.length && (
+                <>
+                  <Link
+                    to="/notlar/liste"
+                    className="mr-1 inline-flex items-center gap-0.5 text-xs font-medium text-zinc-500 hover:text-zinc-900"
+                  >
+                    Tümünü oku <ChevronRight className="size-3.5" />
+                  </Link>
+                  <NoteSortSelect value={sort} onChange={setSort} />
+                </>
+              )}
+              {!adding && addButton}
+            </>
+          }
+        />
 
         {adding && (
           <div className="mb-8">
@@ -46,7 +63,7 @@ export default function NotesPage() {
             {squares.length > 0 && (
               <section>
                 <SectionLabel className="mb-3">Projeler</SectionLabel>
-                <ul className={GRID}>
+                <ul className={NOTE_GRID}>
                   {squares.map((p) => (
                     <li key={p.id}>
                       <Link
@@ -63,20 +80,18 @@ export default function NotesPage() {
               </section>
             )}
 
-            {entries.length > 0 ? (
+            {topics.length > 0 && (
               <section>
-                <div className="mb-3 flex flex-wrap items-center gap-3">
-                  <SectionLabel className="mr-auto">Notlar</SectionLabel>
-                  <Link
-                    to="/notlar/liste"
-                    className="inline-flex items-center gap-0.5 text-xs font-medium text-zinc-500 hover:text-zinc-900"
-                  >
-                    Tümünü oku <ChevronRight className="size-3.5" />
-                  </Link>
-                  <NoteSortSelect value={sort} onChange={setSort} />
-                </div>
-                <ul className={GRID}>
-                  {sortNotes(entries, sort, projects).map((e) => (
+                <SectionLabel className="mb-3">Başlıklar</SectionLabel>
+                <TopicSquares topics={sortTopics(topics, entries, sort, projects)} projects={projects} showProject />
+              </section>
+            )}
+
+            {loose.length > 0 ? (
+              <section>
+                <SectionLabel className="mb-3">{topics.length > 0 ? 'Başlıksız notlar' : 'Notlar'}</SectionLabel>
+                <ul className={NOTE_GRID}>
+                  {sortNotes(loose, sort, projects).map((e) => (
                     <li key={e.memo ? e.memo.id : e.date}>
                       <NoteSquare entry={e} project={projects.find((p) => p.id === e.memo?.project_id)} />
                     </li>
@@ -84,7 +99,8 @@ export default function NotesPage() {
                 </ul>
               </section>
             ) : (
-              !adding && (
+              !adding &&
+              entries.length === 0 && (
                 <EmptyState icon={NotebookPen} title="Henüz not yok" action={addButton}>
                   Buradan ya da bir günün sayfasındaki “Günün notu” alanından yazdıklarınız burada görünür.
                 </EmptyState>

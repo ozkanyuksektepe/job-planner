@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Pencil, Trash2 } from 'lucide-react'
+import { Folder, Pencil, Trash2 } from 'lucide-react'
 import type { Memo } from '../lib/api'
-import { useDeleteMemo, useProject, useSaveMemo } from '../lib/hooks'
+import { useDeleteMemo, useProject, useSaveMemo, useTopics } from '../lib/hooks'
 import { renderMarkdown, toggleChecklistLine } from '../lib/markdown'
+import { topicHref } from '../lib/notes'
 import { toast } from '../lib/toast'
 import { ConfirmModal } from './Modal'
 import NoteComposer from './NoteComposer'
@@ -12,6 +13,7 @@ import { Card, IconButton } from './ui'
 /** A saved note: rendered in full, with its project and edit / delete. */
 export default function MemoCard({ memo, header }: { memo: Memo; header?: React.ReactNode }) {
   const { data: project } = useProject(memo.project_id ?? 0)
+  const topic = useTopics().data?.find((t) => t.id === memo.topic_id)
   const save = useSaveMemo()
   const del = useDeleteMemo()
   const [editing, setEditing] = useState(false)
@@ -32,6 +34,15 @@ export default function MemoCard({ memo, header }: { memo: Memo; header?: React.
             {project.name}
           </Link>
         )}
+        {topic && (
+          <Link
+            to={topicHref(topic)}
+            className="inline-flex items-center gap-1 rounded-md bg-zinc-100 px-1.5 py-0.5 text-[11px] font-semibold text-zinc-600 hover:text-zinc-900"
+          >
+            <Folder className="size-3" />
+            {topic.name}
+          </Link>
+        )}
         <span className="ml-auto flex opacity-0 transition group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
           <IconButton icon={Pencil} label="Notu düzenle" className="size-7" onClick={() => setEditing(true)} />
           <IconButton icon={Trash2} label="Notu sil" className="size-7" onClick={() => setConfirm(true)} />
@@ -40,7 +51,12 @@ export default function MemoCard({ memo, header }: { memo: Memo; header?: React.
       <div className="md">
         {renderMarkdown(memo.body, {
           onToggle: (line) =>
-            save.mutate({ id: memo.id, project_id: memo.project_id, body: toggleChecklistLine(memo.body, line) }),
+            save.mutate({
+              id: memo.id,
+              project_id: memo.project_id,
+              topic_id: memo.topic_id,
+              body: toggleChecklistLine(memo.body, line),
+            }),
         })}
       </div>
       <ConfirmModal

@@ -168,11 +168,16 @@ export type Memo = {
   id: number
   date: string
   project_id: number | null
+  /** A topic of that project, if the note is under one. */
+  topic_id: number | null
   body: string
   created_at: string
   updated_at: string
 }
-export type MemoInput = { project_id: number | null; body: string }
+export type MemoInput = { project_id: number | null; topic_id: number | null; body: string }
+
+/** A title inside a project that groups notes. */
+export type Topic = { id: number; project_id: number; name: string; created_at: string }
 
 export type Stats = {
   by_status: Record<TaskStatus, number>
@@ -300,6 +305,12 @@ export const api = {
     request<Memo>('/api/memos', { method: 'POST', body: JSON.stringify(memo) }),
   updateMemo: (id: number, memo: MemoInput) =>
     request<Memo>(`/api/memos/${id}`, { method: 'PUT', body: JSON.stringify(memo) }),
+  topics: () => request<Topic[]>('/api/topics'),
+  createTopic: (project_id: number, name: string) =>
+    request<Topic>('/api/topics', { method: 'POST', body: JSON.stringify({ project_id, name }) }),
+  renameTopic: (id: number, name: string) =>
+    request<Topic>(`/api/topics/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
+  deleteTopic: (id: number) => request<void>(`/api/topics/${id}`, { method: 'DELETE' }),
   deleteMemo: (id: number) => request<void>(`/api/memos/${id}`, { method: 'DELETE' }),
 
   projects: () => request<Project[]>('/api/projects'),

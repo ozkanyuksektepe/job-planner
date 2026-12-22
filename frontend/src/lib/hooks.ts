@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query'
-import { type MemoInput,
+import { type MemoInput, type Topic,
   api,
   type NewProject,
   type NewTask,
@@ -33,6 +33,7 @@ export const qk = {
   notesAll: ['notes'] as const,
   notesList: ['notes', 'list'] as const,
   memos: ['notes', 'memos'] as const,
+  topics: ['notes', 'topics'] as const,
   search: (q: string) => ['search', q] as const,
   searchAll: ['search'] as const,
   stats: (today: string, days: number) => ['stats', today, days] as const,
@@ -165,6 +166,7 @@ function useInvalidateMemos() {
   return () =>
     Promise.all([
       qc.invalidateQueries({ queryKey: qk.memos }),
+      qc.invalidateQueries({ queryKey: qk.topics }),
       qc.invalidateQueries({ queryKey: qk.calendarAll }),
       qc.invalidateQueries({ queryKey: qk.searchAll }),
     ])
@@ -174,10 +176,37 @@ function useInvalidateMemos() {
 export function useSaveMemo() {
   const invalidate = useInvalidateMemos()
   return useMutation({
-    mutationFn: ({ id, ...memo }: MemoInput & { id?: number }) =>
-      id === undefined ? api.createMemo({ ...memo, date: todayKey() }) : api.updateMemo(id, memo),
+    mutationFn: async ({ id, newTopic, ...memo }: MemoInput & { id?: number; newTopic?: string }) => {
+      // A topic named in the note box is opened first (an existing name gives that topic).
+      if (newTopic && memo.project_id !== null) memo.topic_id = (await api.createTopic(memo.project_id, newTopic)).id
+      return id === undefined ? api.createMemo({ ...memo, date: todayKey() }) : api.updateMemo(id, memo)
+    },
     onSuccess: invalidate,
   })
+}
+
+export function useTopics() {
+  return useQuery({ queryKey: qk.topics, queryFn: api.topics })
+}
+
+/** Opens a topic in a project, or (with an id) renames one. */
+export function useSaveTopic() {
+  const qc = useQueryClient()
+  const invalidate = useInvalidateMemos()
+  return useMutation({
+    mutationFn: ({ id, project_id, name }: { id?: number; project_id: number; name: string }) =>
+      id === undefined ? api.createTopic(project_id, name) : api.renameTopic(id, name),
+    onSuccess: (topic) => {
+      // In the list at once, so its page can open without waiting for the refetch.
+      qc.setQueryData<Topic[]>(qk.topics, (list) => list && [...list.filter((t) => t.id !== topic.id), topic])
+      return invalidate()
+    },
+  })
+}
+
+export function useDeleteTopic() {
+  const invalidate = useInvalidateMemos()
+  return useMutation({ mutationFn: (id: number) => api.deleteTopic(id), onSettled: invalidate })
 }
 
 export function useDeleteMemo() {
@@ -200,6 +229,7 @@ function useInvalidateAll() {
       qc.invalidateQueries({ queryKey: qk.reviewAll }),
       qc.invalidateQueries({ queryKey: qk.tags }),
       qc.invalidateQueries({ queryKey: qk.memos }),
+      qc.invalidateQueries({ queryKey: qk.topics }),
     ])
 }
 

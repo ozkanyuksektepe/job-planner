@@ -98,8 +98,20 @@ func (s *Store) Search(ctx context.Context, q string) (SearchResult, error) {
 	if err != nil {
 		return res, err
 	}
+	topics, err := s.ListTopics(ctx)
+	if err != nil {
+		return res, err
+	}
+	topicNames := map[int64]string{}
+	for _, t := range topics {
+		topicNames[t.ID] = t.Name
+	}
 	for _, m := range memos {
-		if matchesAll(Fold(m.Body), terms) {
+		text := m.Body
+		if m.TopicID != nil {
+			text += "\n" + topicNames[*m.TopicID]
+		}
+		if matchesAll(Fold(text), terms) {
 			res.Memos = append(res.Memos, m)
 		}
 	}
