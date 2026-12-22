@@ -137,5 +137,6 @@ Açık/koyu tema: sol alttaki kayan göstergeli Light | Dark seçici (`ThemeTogg
 - Yeni şema değişikliği = yeni migration dosyası; mevcut migration'ları değiştirme.
 - Tarihler veritabanında ve API'de her zaman local `YYYY-MM-DD` metni.
 - Zaman damgaları (`created_at`, `approved_at`, `completed_at`) UTC; güne çevirirken SQLite'ta `date(x, 'localtime')` (sunucu kullanıcının makinesinde çalışır).
+- Güvenlik: login olmadığı için sunucu `web.Guard` ile sarılıdır: `Host` yalnızca `localhost`/`127.0.0.1`/`::1` olabilir, başka kaynaktan gelen değiştirme istekleri ve iframe'e gömme reddedilir. Ağdan erişim (telefon) istenirse önce giriş ekranı gerekir.
 - Git: bu repoda doğrudan `main` üzerinde çalışılır, dal açılmaz.
 - Frontend `dist`'i binary'ye gömülüdür: `make build` sonrası çalışan binary'yi yeniden başlatmadan yeni arayüz görünmez.
