@@ -2,18 +2,20 @@ import type { Project, Template } from './api'
 import { addDays, formatShortDate, parseKey, relativeDayLabel, toKey } from './dates'
 import { fold } from './search'
 import { formatDuration } from './time'
+import { normalizeTag } from './tags'
 
 // Quick add understands a few words typed with the title:
 //   dates     bugün, yarın, öbür gün / yarından sonra, weekday names (the next one),
 //             15.01, 15/01/2027, 15 ocak (2027)
 //   project   #web  (start of a project name, spaces ignored)
+//   tags      @telefon @bekliyor  (any number)
 //   priority  !yüksek !orta !düşük  or  !3 !2 !1
 //   time      14:00, 9:30, saat 14, saat 9:30
 //   duration  30dk, 45 dk, 1sa, 1,5 sa, 2 saat, 90 dakika
 //   template  +fatura  (start of a template name, spaces ignored): the task is made from it
 // The matched words are taken out of the title.
 
-export type ParseKind = 'date' | 'project' | 'priority' | 'time' | 'estimate' | 'template'
+export type ParseKind = 'date' | 'project' | 'priority' | 'time' | 'estimate' | 'template' | 'tags'
 
 export type QuickParse = {
   title: string
@@ -23,6 +25,7 @@ export type QuickParse = {
   time?: string
   estimate?: { minutes: number; label: string }
   template?: Pick<Template, 'id' | 'name' | 'title'>
+  tags: string[]
 }
 
 /** A task title from a template and the rest of what was typed: "Fatura kes – ACME". */
@@ -92,7 +95,7 @@ export function parseQuickAdd(
 ): QuickParse {
   const words = text.split(/\s+/).filter(Boolean)
   const used = new Set<number>()
-  const out: QuickParse = { title: '' }
+  const out: QuickParse = { title: '', tags: [] }
 
   for (let i = 0; i < words.length; i++) {
     const w = words[i]
@@ -127,6 +130,15 @@ export function parseQuickAdd(
         out.estimate = { minutes: min, label: formatDuration(min) }
         used.add(i)
         if (!joined) used.add(++i)
+        continue
+      }
+    }
+
+    if (!ignore.has('tags') && w.startsWith('@')) {
+      const tag = normalizeTag(w.replace(/[.,;:!?]+$/, ''))
+      if (tag && (out.tags.includes(tag) || out.tags.length < 10)) {
+        if (!out.tags.includes(tag)) out.tags.push(tag)
+        used.add(i)
         continue
       }
     }

@@ -77,12 +77,13 @@ func (a *API) applyTemplate(w http.ResponseWriter, r *http.Request) {
 		Priority  *int            `json:"priority"`
 		PlanTime  *string         `json:"plan_time"`
 		Estimate  *int            `json:"estimate_minutes"`
+		Tags      []string        `json:"tags"`
 	}
 	if !decode(w, r, &body) {
 		return
 	}
 	in := store.ApplyInput{PlanDate: body.PlanDate, Title: body.Title, Priority: body.Priority,
-		PlanTime: body.PlanTime, Estimate: body.Estimate}
+		PlanTime: body.PlanTime, Estimate: body.Estimate, Tags: body.Tags}
 	if len(body.ProjectID) > 0 {
 		in.SetProjectID = true
 		if err := json.Unmarshal(body.ProjectID, &in.ProjectID); err != nil {

@@ -128,6 +128,9 @@ func (s *Store) RestoreTrash(ctx context.Context, trashID int64) (Task, error) {
 		t.RecurrenceID); err != nil {
 		return Task{}, err
 	}
+	if err := setTaskTags(ctx, tx, t.ID, t.Tags); err != nil {
+		return Task{}, err
+	}
 	for _, st := range subs {
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO subtasks (id, task_id, title, done, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?)`,

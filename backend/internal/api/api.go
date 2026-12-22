@@ -36,6 +36,10 @@ func (a *API) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH /api/subtasks/{id}", a.updateSubtask)
 	mux.HandleFunc("DELETE /api/subtasks/{id}", a.deleteSubtask)
 
+	mux.HandleFunc("GET /api/tags", a.listTags)
+	mux.HandleFunc("PATCH /api/tags/{tag}", a.renameTag)
+	mux.HandleFunc("DELETE /api/tags/{tag}", a.deleteTag)
+
 	mux.HandleFunc("GET /api/templates", a.listTemplates)
 	mux.HandleFunc("POST /api/templates", a.createTemplate)
 	mux.HandleFunc("PUT /api/templates/{id}", a.updateTemplate)
@@ -127,6 +131,9 @@ func (a *API) listTasks(w http.ResponseWriter, r *http.Request) {
 	if v := q.Get("status"); v != "" {
 		f.Status = &v
 	}
+	if v := q.Get("tag"); v != "" {
+		f.Tag = &v
+	}
 	f.Undated = q.Get("undated") == "1" || q.Get("undated") == "true"
 	if v := q.Get("project_id"); v != "" {
 		id, err := strconv.ParseInt(v, 10, 64)
@@ -160,14 +167,15 @@ func (a *API) getTask(w http.ResponseWriter, r *http.Request) {
 // POST /api/tasks {title, description?, status?, priority?, plan_date?, plan_time?, estimate_minutes?}
 func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		ProjectID   *int64  `json:"project_id"`
-		Title       string  `json:"title"`
-		Description string  `json:"description"`
-		Status      string  `json:"status"`
-		Priority    int     `json:"priority"`
-		PlanDate    *string `json:"plan_date"`
-		PlanTime    *string `json:"plan_time"`
-		Estimate    *int    `json:"estimate_minutes"`
+		ProjectID   *int64   `json:"project_id"`
+		Title       string   `json:"title"`
+		Description string   `json:"description"`
+		Status      string   `json:"status"`
+		Priority    int      `json:"priority"`
+		PlanDate    *string  `json:"plan_date"`
+		PlanTime    *string  `json:"plan_time"`
+		Estimate    *int     `json:"estimate_minutes"`
+		Tags        []string `json:"tags"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -175,6 +183,7 @@ func (a *API) createTask(w http.ResponseWriter, r *http.Request) {
 	t, err := a.store.CreateTask(r.Context(), store.NewTask{
 		ProjectID: in.ProjectID, Title: in.Title, Description: in.Description, Status: in.Status,
 		Priority: in.Priority, PlanDate: in.PlanDate, PlanTime: in.PlanTime, Estimate: in.Estimate,
+		Tags: in.Tags,
 	})
 	if err != nil {
 		handleErr(w, err)
@@ -209,6 +218,10 @@ func (a *API) updateTask(w http.ResponseWriter, r *http.Request) {
 			err = json.Unmarshal(val, &p.Status)
 		case "priority":
 			err = json.Unmarshal(val, &p.Priority)
+		case "tags":
+			var tags []string
+			err = json.Unmarshal(val, &tags)
+			p.Tags = &tags
 		case "plan_date":
 			p.SetPlanDate = true
 			err = json.Unmarshal(val, &p.PlanDate)

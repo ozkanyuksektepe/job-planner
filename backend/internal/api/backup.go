@@ -169,7 +169,7 @@ func (a *API) exportCSV(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte("\uFEFF"))
 	cw := csv.NewWriter(w)
 	cw.Comma = ';'
-	cw.Write([]string{"ID", "Başlık", "Durum", "Öncelik", "Gün", "Saat", "Süre (dk)", "Proje", "Tekrar",
+	cw.Write([]string{"ID", "Başlık", "Durum", "Öncelik", "Gün", "Saat", "Süre (dk)", "Proje", "Etiketler", "Tekrar",
 		"Alt adımlar", "Ertelenme", "Açıklama", "Oluşturuldu", "Tamamlandı"})
 	for _, t := range data.Tasks {
 		var est, project, subs string
@@ -183,7 +183,7 @@ func (a *API) exportCSV(w http.ResponseWriter, r *http.Request) {
 			subs = fmt.Sprintf("%d/%d", t.SubtasksDone, t.SubtasksTotal)
 		}
 		cw.Write([]string{strconv.FormatInt(t.ID, 10), t.Title, statusCSV[t.Status], priorityCSV[t.Priority],
-			str(t.PlanDate), str(t.PlanTime), est, project, repeatText(t), subs, strconv.Itoa(t.PostponeCount),
+			str(t.PlanDate), str(t.PlanTime), est, project, strings.Join(t.Tags, ", "), repeatText(t), subs, strconv.Itoa(t.PostponeCount),
 			t.Description, local(&t.CreatedAt), local(t.CompletedAt)})
 	}
 	cw.Flush()

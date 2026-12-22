@@ -44,7 +44,12 @@ export type Task = {
   /** Checklist progress. */
   subtasks_done: number
   subtasks_total: number
+  /** Tags, lowercase and sorted ("telefon", "bekliyor"). */
+  tags: string[]
 }
+
+/** A tag in use, with how many tasks carry it and how many of those are open. */
+export type TagCount = { tag: string; total: number; open: number }
 
 /** A deleted task, restorable for `days` days after deleted_at. */
 export type TrashItem = { id: number; deleted_at: string; task: Task }
@@ -79,6 +84,7 @@ export type Template = {
   plan_time: string | null
   estimate_minutes: number | null
   subtasks: string[]
+  tags: string[]
   created_at: string
   updated_at: string
 }
@@ -92,6 +98,8 @@ export type ApplyTemplate = {
   priority?: number
   plan_time?: string | null
   estimate_minutes?: number | null
+  /** Added to the template's tags. */
+  tags?: string[]
 }
 
 export type NewTask = {
@@ -103,6 +111,7 @@ export type NewTask = {
   priority?: number
   plan_time?: string | null
   estimate_minutes?: number | null
+  tags?: string[]
 }
 
 export type TaskPatch = Partial<
@@ -117,6 +126,7 @@ export type TaskPatch = Partial<
     | 'plan_time'
     | 'estimate_minutes'
     | 'postpone_count'
+    | 'tags'
   >
 >
 
@@ -132,6 +142,8 @@ export type TaskFilter = {
   undated?: boolean
   project_id?: number
   status?: TaskStatus
+  /** Tasks carrying this tag. */
+  tag?: string
 }
 
 export type Project = {
@@ -213,6 +225,7 @@ export const api = {
     }
     if (f.project_id != null) q.set('project_id', String(f.project_id))
     if (f.status) q.set('status', f.status)
+    if (f.tag) q.set('tag', f.tag)
     return request<Task[]>(`/api/tasks?${q}`)
   },
   createTask: (t: NewTask) => request<Task>('/api/tasks', { method: 'POST', body: JSON.stringify(t) }),
@@ -231,6 +244,15 @@ export const api = {
   deleteSubtask: (id: number) => request<void>(`/api/subtasks/${id}`, { method: 'DELETE' }),
   setRepeat: (id: number, rule: RepeatRule | null) =>
     request<Task>(`/api/tasks/${id}/repeat`, { method: 'PUT', body: JSON.stringify(rule ?? { repeat: null }) }),
+
+  tags: () => request<TagCount[]>('/api/tags'),
+  renameTag: (tag: string, name: string) =>
+    request<{ changed: number }>(`/api/tags/${encodeURIComponent(tag)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ name }),
+    }),
+  deleteTag: (tag: string) =>
+    request<{ changed: number }>(`/api/tags/${encodeURIComponent(tag)}`, { method: 'DELETE' }),
 
   templates: () => request<Template[]>('/api/templates'),
   createTemplate: (t: TemplateInput) =>

@@ -5,6 +5,7 @@ import { PRIORITY_LABEL } from '../lib/tasks'
 import { ESTIMATES, formatDuration } from '../lib/time'
 import { toast } from '../lib/toast'
 import Modal from './Modal'
+import TagInput from './TagInput'
 import { Button, fieldClass, labelClass, textareaClass } from './ui'
 
 type Props = {
@@ -40,6 +41,7 @@ function TemplateForm({ onClose, template }: Props) {
   const [priority, setPriority] = useState(template?.priority ?? 0)
   const [planTime, setPlanTime] = useState(template?.plan_time ?? '')
   const [estimate, setEstimate] = useState<number | null>(template?.estimate_minutes ?? null)
+  const [tags, setTags] = useState(template?.tags ?? [])
   const [steps, setSteps] = useState((template?.subtasks ?? []).join('\n'))
 
   const submit = () => {
@@ -53,6 +55,7 @@ function TemplateForm({ onClose, template }: Props) {
       plan_time: planTime || null,
       estimate_minutes: estimate,
       subtasks: steps.split('\n').map((s) => s.trim()).filter(Boolean),
+      tags,
     }
     save.mutate(
       { id: template?.id, input },
@@ -127,6 +130,12 @@ function TemplateForm({ onClose, template }: Props) {
           placeholder={'Tutarı kontrol et\nPDF gönder'}
           className={textareaClass}
         />
+      </div>
+      <div>
+        <label htmlFor="tpl-tags" className={labelClass}>
+          Etiketler
+        </label>
+        <TagInput id="tpl-tags" value={tags} onChange={setTags} />
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div>

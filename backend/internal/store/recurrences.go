@@ -114,19 +114,20 @@ func validRepeat(freq string) bool {
 
 // Recurrence is a repeating task's rule and template.
 type Recurrence struct {
-	ID               int64   `json:"id"`
-	Freq             string  `json:"freq"`
-	StartDate        string  `json:"start_date"`
-	GeneratedThrough string  `json:"generated_through"`
-	ProjectID        *int64  `json:"project_id"`
-	Title            string  `json:"title"`
-	Description      string  `json:"description"`
-	Priority         int     `json:"priority"`
-	PlanTime         *string `json:"plan_time"`
-	Estimate         *int    `json:"estimate_minutes"`
-	Interval         int     `json:"interval"`
-	Weekdays         []int   `json:"weekdays"`
-	MonthWeek        *int    `json:"month_week"`
+	ID               int64    `json:"id"`
+	Freq             string   `json:"freq"`
+	StartDate        string   `json:"start_date"`
+	GeneratedThrough string   `json:"generated_through"`
+	ProjectID        *int64   `json:"project_id"`
+	Title            string   `json:"title"`
+	Description      string   `json:"description"`
+	Priority         int      `json:"priority"`
+	PlanTime         *string  `json:"plan_time"`
+	Estimate         *int     `json:"estimate_minutes"`
+	Interval         int      `json:"interval"`
+	Weekdays         []int    `json:"weekdays"`
+	MonthWeek        *int     `json:"month_week"`
+	Tags             []string `json:"tags"`
 }
 
 func (r Recurrence) rule() RepeatRule {
@@ -248,20 +249,21 @@ func (s *Store) SetRepeatRule(ctx context.Context, id int64, rule RepeatRule) (T
 		if _, err := tx.ExecContext(ctx, `UPDATE recurrences SET freq = ?, interval = ?, weekdays = ?, month_week = ?,
 			start_date = ?, generated_through = ?,
 			project_id = ?, title = ?, description = ?, priority = ?, plan_time = ?, estimate_minutes = ?,
-			updated_at = ? WHERE id = ?`,
+			tags = ?, updated_at = ? WHERE id = ?`,
 			freq, rule.Interval, wd, rule.MonthWeek,
-			*t.PlanDate, *t.PlanDate, t.ProjectID, t.Title, t.Description, t.Priority, t.PlanTime, t.Estimate, now,
+			*t.PlanDate, *t.PlanDate, t.ProjectID, t.Title, t.Description, t.Priority, t.PlanTime, t.Estimate,
+			joinTags(t.Tags), now,
 			*t.RecurrenceID); err != nil {
 			return Task{}, err
 		}
 	case freq != "":
 		res, err := tx.ExecContext(ctx, `INSERT INTO recurrences (freq, interval, weekdays, month_week,
 			start_date, generated_through,
-			project_id, title, description, priority, plan_time, estimate_minutes, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			project_id, title, description, priority, plan_time, estimate_minutes, tags, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			freq, rule.Interval, wd, rule.MonthWeek,
 			*t.PlanDate, *t.PlanDate, t.ProjectID, t.Title, t.Description, t.Priority, t.PlanTime, t.Estimate,
-			now, now)
+			joinTags(t.Tags), now, now)
 		if err != nil {
 			return Task{}, err
 		}
@@ -337,15 +339,25 @@ func (s *Store) GenerateRecurring(ctx context.Context, today, through string) er
 				continue
 			}
 			day := d.Format(DateLayout)
-			if _, err := tx.ExecContext(ctx, `
+			res, err := tx.ExecContext(ctx, `
 				INSERT INTO tasks (project_id, title, description, status, priority, plan_date, plan_time,
 				                   estimate_minutes, sort_order, approved_at, created_at, updated_at, recurrence_id)
 				VALUES (?, ?, ?, 'approved', ?, ?, ?, ?,
 				        (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM tasks WHERE plan_date = ?),
 				        ?, ?, ?, ?)`,
 				r.ProjectID, r.Title, r.Description, r.Priority, day, r.PlanTime, r.Estimate, day, now, now, now,
-				r.ID); err != nil {
+				r.ID)
+			if err != nil {
 				return err
+			}
+			if len(r.Tags) > 0 {
+				tid, err := res.LastInsertId()
+				if err != nil {
+					return err
+				}
+				if err := setTaskTags(ctx, tx, tid, r.Tags); err != nil {
+					return err
+				}
 			}
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE recurrences SET generated_through = ? WHERE id = ?`,
@@ -357,14 +369,15 @@ func (s *Store) GenerateRecurring(ctx context.Context, today, through string) er
 }
 
 const recurrenceColumns = `id, freq, start_date, generated_through, project_id, title, description,
-	priority, plan_time, estimate_minutes, interval, weekdays, month_week`
+	priority, plan_time, estimate_minutes, interval, weekdays, month_week, tags`
 
 func scanRecurrence(row interface{ Scan(...any) error }) (Recurrence, error) {
 	var r Recurrence
-	var wd string
+	var wd, tags string
 	err := row.Scan(&r.ID, &r.Freq, &r.StartDate, &r.GeneratedThrough, &r.ProjectID, &r.Title,
-		&r.Description, &r.Priority, &r.PlanTime, &r.Estimate, &r.Interval, &wd, &r.MonthWeek)
+		&r.Description, &r.Priority, &r.PlanTime, &r.Estimate, &r.Interval, &wd, &r.MonthWeek, &tags)
 	r.Weekdays = parseWeekdays(wd)
+	r.Tags = splitTags(tags)
 	return r, err
 }
 

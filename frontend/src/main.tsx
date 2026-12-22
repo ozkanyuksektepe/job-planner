@@ -11,6 +11,8 @@ import CalendarPage from './pages/CalendarPage'
 import DayPage from './pages/DayPage'
 import ApprovalPage from './pages/ApprovalPage'
 import LaterPage from './pages/LaterPage'
+import TagPage from './pages/TagPage'
+import TagsPage from './pages/TagsPage'
 import TemplatesPage from './pages/TemplatesPage'
 import TrashPage from './pages/TrashPage'
 import ReviewPage from './pages/ReviewPage'
@@ -52,6 +54,8 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/onay" element={<ApprovalPage />} />
           <Route path="/sonra" element={<LaterPage />} />
           <Route path="/cop" element={<TrashPage />} />
+          <Route path="/etiketler" element={<TagsPage />} />
+          <Route path="/etiketler/:tag" element={<TagPage />} />
           <Route path="/sablonlar" element={<TemplatesPage />} />
           <Route path="/haftalik" element={<ReviewPage />} />
           <Route path="/projeler" element={<ProjectsPage />} />

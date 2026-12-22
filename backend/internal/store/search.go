@@ -59,7 +59,7 @@ func (s *Store) Search(ctx context.Context, q string) (SearchResult, error) {
 		switch {
 		case matchesAll(title, terms):
 			titleHits = append(titleHits, t)
-		case matchesAll(title+"\n"+Fold(t.Description), terms):
+		case matchesAll(title+"\n"+Fold(t.Description)+tagText(t.Tags), terms):
 			descHits = append(descHits, t)
 		}
 	}
@@ -93,4 +93,12 @@ func (s *Store) Search(ctx context.Context, q string) (SearchResult, error) {
 	}
 	sort.SliceStable(res.Notes, func(i, j int) bool { return res.Notes[i].Date > res.Notes[j].Date })
 	return res, nil
+}
+
+// tagText is a task's tags as searchable text: "@telefon @bekliyor", so "@tel" finds them.
+func tagText(tags []string) string {
+	if len(tags) == 0 {
+		return ""
+	}
+	return "\n@" + Fold(strings.Join(tags, " @"))
 }

@@ -18,6 +18,8 @@ import {
 } from 'lucide-react'
 import type { RepeatRule, Task, TaskPatch, TaskStatus } from '../lib/api'
 import RepeatField from './RepeatField'
+import TagInput from './TagInput'
+import { tagHref } from '../lib/tags'
 import { snippet } from '../lib/search'
 import { plainText } from '../lib/markdown'
 import MarkdownField from './MarkdownField'
@@ -239,6 +241,7 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
             showDate ||
             showProject ||
             task.repeat ||
+            task.tags.length > 0 ||
             task.subtasks_total > 0 ||
             timeShown ||
             postponedShown ||
@@ -326,6 +329,16 @@ export default function TaskItem({ task, context, expanded, onToggle, sortable, 
                   {project.name}
                 </Link>
               )}
+              {task.tags.map((t) => (
+                <Link
+                  key={t}
+                  to={tagHref(t)}
+                  onClick={(e) => e.stopPropagation()}
+                  className="rounded bg-zinc-100 px-1.5 text-zinc-600 hover:bg-zinc-200 hover:text-zinc-900"
+                >
+                  @{t}
+                </Link>
+              ))}
             </span>
           )}
         </button>
@@ -469,6 +482,12 @@ function TaskEditor({
           />
         </div>
         <SubtaskList taskId={task.id} />
+        <div>
+          <label className={labelClass} htmlFor={`tags-${task.id}`}>
+            Etiketler
+          </label>
+          <TagInput id={`tags-${task.id}`} value={task.tags} onChange={(tags) => save({ tags })} />
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">

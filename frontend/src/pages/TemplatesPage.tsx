@@ -138,6 +138,11 @@ function TemplateRow({ template: t, onEdit, onDelete }: { template: Template; on
               {formatDuration(t.estimate_minutes)}
             </span>
           )}
+          {t.tags.map((tag) => (
+            <span key={tag} className="rounded bg-zinc-100 px-1.5 text-zinc-600">
+              @{tag}
+            </span>
+          ))}
           {t.subtasks.length > 0 && (
             <span className="flex items-center gap-1" title={t.subtasks.join('\n')}>
               <ListChecks className="size-3" />

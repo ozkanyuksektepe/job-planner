@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { CalendarDays, Clock, Flag, Hourglass, LayoutTemplate, Plus, X } from 'lucide-react'
-import { useApplyTemplate, useCreateTask, useProjects, useTemplates } from '../lib/hooks'
+import { CalendarDays, Clock, Flag, Hourglass, LayoutTemplate, Plus, Tag, X } from 'lucide-react'
+import { useApplyTemplate, useCreateTask, useProjects, useTags, useTemplates } from '../lib/hooks'
 import { parseKey } from '../lib/dates'
 import { matchTemplates, parseQuickAdd, startOfToday, templateTitle, type ParseKind } from '../lib/quickParse'
 import { PRIORITY_COLOR } from '../lib/tasks'
@@ -20,12 +20,14 @@ type Props = {
   onEscape?: () => void
   /** New tasks have no day unless one is typed (the Sonra page): no date picker. */
   undated?: boolean
+  /** Tags every new task gets (the tag page). */
+  tags?: string[]
 }
 
 const pickerClass =
   'h-7 shrink-0 cursor-pointer rounded-md border-0 bg-zinc-100 px-2 text-xs text-zinc-600 outline-none hover:bg-zinc-200/70 focus:ring-2 focus:ring-zinc-900/10'
 
-export default function QuickAdd({ date, projectId, autoFocus, onEscape, undated }: Props) {
+export default function QuickAdd({ date, projectId, autoFocus, onEscape, undated, tags: fixedTags }: Props) {
   const [title, setTitle] = useState('')
   const [pickedProject, setPickedProject] = useState<number | null>(null)
   const [pickedDate, setPickedDate] = useState('')
@@ -35,6 +37,7 @@ export default function QuickAdd({ date, projectId, autoFocus, onEscape, undated
   const apply = useApplyTemplate()
   const { data: projects } = useProjects()
   const { data: templates } = useTemplates()
+  const { data: knownTags } = useTags()
   const activeProjects = projects?.filter((p) => !p.archived) ?? []
 
   // Words like "yarın", "#proje", "!yüksek" set the task's fields (see lib/quickParse.ts).
@@ -53,6 +56,15 @@ export default function QuickAdd({ date, projectId, autoFocus, onEscape, undated
   const completeTemplate = (name: string) =>
     setTitle(title.slice(0, title.length - lastWord!.length) + '+' + name.toLocaleLowerCase('tr-TR').replace(/\s+/g, '') + ' ')
   const ignore = (k: ParseKind) => setIgnored((cur) => new Set(cur).add(k))
+
+  // While a "@name" is being typed, tags already in use that it could mean.
+  const lastTag = /(^|\s)(@\S*)$/.exec(title)?.[2]
+  const tagQuery = lastTag?.slice(1).toLocaleLowerCase('tr-TR')
+  const tagSuggestions =
+    tagQuery !== undefined && !ignored.has('tags')
+      ? (knownTags ?? []).filter((k) => k.tag.startsWith(tagQuery) && k.tag !== tagQuery).slice(0, 8)
+      : []
+  const completeTag = (tag: string) => setTitle(title.slice(0, title.length - lastTag!.length) + '@' + tag + ' ')
 
   const submit = () => {
     const raw = title.trim()
@@ -81,6 +93,7 @@ export default function QuickAdd({ date, projectId, autoFocus, onEscape, undated
             ...(parsed.priority && { priority: parsed.priority.value }),
             ...(parsed.time && { plan_time: parsed.time }),
             ...(parsed.estimate && { estimate_minutes: parsed.estimate.minutes }),
+            tags: [...(fixedTags ?? []), ...parsed.tags],
           },
         },
         { onSuccess: toast_, onError: () => setTitle((cur) => cur || raw) },
@@ -95,6 +108,7 @@ export default function QuickAdd({ date, projectId, autoFocus, onEscape, undated
         priority: parsed.priority?.value ?? 0,
         plan_time: parsed.time ?? null,
         estimate_minutes: parsed.estimate?.minutes ?? null,
+        tags: [...new Set([...(fixedTags ?? []), ...parsed.tags])],
       },
       {
         onSuccess: toast_,
@@ -107,6 +121,11 @@ export default function QuickAdd({ date, projectId, autoFocus, onEscape, undated
     parsed.template && (
       <Chip key="template" icon={<LayoutTemplate className="size-3" />} onRemove={() => ignore('template')}>
         Şablon: {parsed.template.name}
+      </Chip>
+    ),
+    parsed.tags.length > 0 && (
+      <Chip key="tags" icon={<Tag className="size-3" />} onRemove={() => ignore('tags')}>
+        {parsed.tags.map((t) => '@' + t).join(' ')}
       </Chip>
     ),
     parsed.date && (
@@ -228,6 +247,22 @@ export default function QuickAdd({ date, projectId, autoFocus, onEscape, undated
           ))}
         </div>
       )}
+      {focused && tagSuggestions.length > 0 && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 pl-6" aria-label="Etiketler">
+          <span className="text-xs text-zinc-400">Etiket:</span>
+          {tagSuggestions.map((k) => (
+            <button
+              key={k.tag}
+              type="button"
+              onMouseDown={(e) => e.preventDefault()} // keep focus in the input
+              onClick={() => completeTag(k.tag)}
+              className="inline-flex h-6 items-center rounded-md border border-zinc-200 px-2 text-xs text-zinc-700 hover:border-zinc-300 hover:bg-zinc-50"
+            >
+              @{k.tag}
+            </button>
+          ))}
+        </div>
+      )}
       {chips.length > 0 ? (
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5 pl-6">{chips}</div>
       ) : (
@@ -235,7 +270,7 @@ export default function QuickAdd({ date, projectId, autoFocus, onEscape, undated
         !title && (
           <p className="mt-1 pl-6 text-xs text-zinc-400">
             İpucu: <Code>yarın</Code>, <Code>cuma</Code>, <Code>15 ocak</Code> tarih; <Code>14:00</Code> saat;{' '}
-            <Code>30dk</Code>, <Code>2sa</Code> süre; <Code>#proje</Code> proje; <Code>!yüksek</Code> öncelik belirler
+            <Code>30dk</Code>, <Code>2sa</Code> süre; <Code>#proje</Code> proje; <Code>@telefon</Code> etiket; <Code>!yüksek</Code> öncelik belirler
             {templates?.length ? (
               <>
                 ; <Code>+şablon</Code> şablondan ekler

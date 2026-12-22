@@ -7,6 +7,7 @@ import {
   Check,
   CheckCheck,
   Flag,
+  Tag,
   FolderKanban,
   ListChecks,
   SquareCheck,
@@ -15,7 +16,8 @@ import {
 } from 'lucide-react'
 import type { Task, TaskPatch } from '../lib/api'
 import { addDays, formatShortDate, parseKey, toKey, todayKey } from '../lib/dates'
-import { qk, useDeleteTaskWithUndo, useProjects, useUpdateWithUndo } from '../lib/hooks'
+import { qk, useDeleteTaskWithUndo, useTagWithUndo, useTags, useProjects, useUpdateWithUndo } from '../lib/hooks'
+import { normalizeTag } from '../lib/tags'
 import { PRIORITY_COLOR, PRIORITY_LABEL, isClosed } from '../lib/tasks'
 import { Button, cn } from './ui'
 
@@ -166,7 +168,7 @@ function useSelectedTasks(ids: ReadonlySet<number>): Task[] {
   return [...found.values()]
 }
 
-type MenuName = 'move' | 'project' | 'priority' | null
+type MenuName = 'move' | 'project' | 'priority' | 'tag' | null
 
 /** Bottom bar with what can be done to the selected tasks. */
 function BulkBar() {
@@ -174,7 +176,10 @@ function BulkBar() {
   const tasks = useSelectedTasks(sel.ids)
   const updateWithUndo = useUpdateWithUndo()
   const del = useDeleteTaskWithUndo()
+  const tagWithUndo = useTagWithUndo()
   const { data: projects } = useProjects()
+  const { data: knownTags } = useTags()
+  const [newTag, setNewTag] = useState('')
   const [menu, setMenu] = useState<MenuName>(null)
   const root = useRef<HTMLDivElement>(null)
 
@@ -209,6 +214,18 @@ function BulkBar() {
       { plan_date: date },
       `${n} görev taşındı (${formatShortDate(parseKey(date)!)})`,
     )
+
+  // A tag all selected tasks have is taken off; otherwise it is added to those without it.
+  const toggleTag = (tag: string) => {
+    const all = tasks.every((t) => t.tags.includes(tag))
+    tagWithUndo(
+      tasks,
+      (tags) => (all ? tags.filter((x) => x !== tag) : [...tags, tag].slice(0, 10)),
+      (count) => (all ? `${count} görevden @${tag} kaldırıldı` : `${count} göreve @${tag} eklendi`),
+    )
+    setNewTag('')
+    sel.exit()
+  }
 
   const today = todayKey()
   const tomorrow = toKey(addDays(new Date(), 1))
@@ -388,6 +405,58 @@ function BulkBar() {
                   {PRIORITY_LABEL[p]}
                 </button>
               ))}
+            </div>
+          )}
+        </div>
+
+        <div className="relative">
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={Tag}
+            disabled={n === 0}
+            aria-haspopup="menu"
+            aria-expanded={menu === 'tag'}
+            onClick={() => setMenu(menu === 'tag' ? null : 'tag')}
+          >
+            <span className="sr-only sm:not-sr-only">Etiket</span>
+          </Button>
+          {menu === 'tag' && (
+            <div role="menu" aria-label="Etiket" className={cn(menuBox, 'max-h-72 overflow-y-auto')}>
+              <form
+                className="p-1"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  const tag = normalizeTag(newTag)
+                  if (!tag) return
+                  if (tasks.every((t) => t.tags.includes(tag))) setNewTag('')
+                  else toggleTag(tag)
+                }}
+              >
+                <input
+                  autoFocus
+                  value={newTag}
+                  onChange={(e) => setNewTag(e.target.value)}
+                  placeholder="Yeni etiket + Enter"
+                  aria-label="Yeni etiket"
+                  className="h-7 w-full rounded-md border border-zinc-200 bg-white px-2 text-[13px] text-zinc-900 outline-none focus:border-zinc-400"
+                />
+              </form>
+              {knownTags?.map((k) => {
+                const all = n > 0 && tasks.every((t) => t.tags.includes(k.tag))
+                return (
+                  <button
+                    key={k.tag}
+                    role="menuitemcheckbox"
+                    aria-checked={all}
+                    className={item}
+                    onClick={() => toggleTag(k.tag)}
+                  >
+                    <Check className={cn('size-3.5 text-zinc-500', !all && 'invisible')} />
+                    <span className="truncate">@{k.tag}</span>
+                  </button>
+                )
+              })}
             </div>
           )}
         </div>

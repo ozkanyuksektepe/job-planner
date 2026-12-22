@@ -41,6 +41,7 @@ export const qk = {
   reviewAll: ['review'] as const,
   subtasks: (taskId: number) => ['subtasks', taskId] as const,
   templates: ['templates'] as const,
+  tags: ['tags'] as const,
 }
 
 /** Whether a task belongs in a list loaded with filter f. */
@@ -55,6 +56,7 @@ function matches(t: Task, f: TaskFilter): boolean {
   if (f.undated && t.plan_date != null) return false
   if (f.project_id !== undefined && t.project_id !== f.project_id) return false
   if (f.status !== undefined && t.status !== f.status) return false
+  if (f.tag !== undefined && !t.tags.includes(f.tag)) return false
   return true
 }
 
@@ -165,7 +167,29 @@ function useInvalidateAll() {
       qc.invalidateQueries({ queryKey: qk.statsAll }),
       qc.invalidateQueries({ queryKey: qk.trash }),
       qc.invalidateQueries({ queryKey: qk.reviewAll }),
+      qc.invalidateQueries({ queryKey: qk.tags }),
     ])
+}
+
+// ---- tags ----
+
+export function useTags() {
+  return useQuery({ queryKey: qk.tags, queryFn: api.tags })
+}
+
+export function useTagTasks(tag: string) {
+  return useQuery({ queryKey: qk.tasks({ tag }), queryFn: () => api.tasks({ tag }) })
+}
+
+/** Renames a tag everywhere (merging into an existing one), or removes it when name is null. */
+export function useChangeTag() {
+  const qc = useQueryClient()
+  const invalidate = useInvalidateAll()
+  return useMutation({
+    mutationFn: ({ tag, name }: { tag: string; name: string | null }) =>
+      name == null ? api.deleteTag(tag) : api.renameTag(tag, name),
+    onSettled: () => Promise.all([invalidate(), qc.invalidateQueries({ queryKey: qk.templates })]),
+  })
 }
 
 // ---- templates ----
@@ -210,6 +234,7 @@ export function useTemplateFromTask() {
         plan_time: task.plan_time,
         estimate_minutes: task.estimate_minutes,
         subtasks: subs.map((s) => s.title),
+        tags: task.tags,
       })
     },
     onSettled: () => qc.invalidateQueries({ queryKey: qk.templates }),
@@ -449,6 +474,22 @@ export function useUpdateWithUndo() {
       message,
       undo: () => before.forEach(({ id, prev }) => update.mutate({ id, patch: prev })),
     })
+  }
+}
+
+/** Changes each task's tags its own way, with one undo putting all of them back. */
+export function useTagWithUndo() {
+  const update = useUpdateTask()
+  return (tasks: Task[], change: (tags: string[]) => string[], message: (n: number) => string) => {
+    const changes = tasks
+      .map((t) => ({ id: t.id, before: t.tags, after: [...new Set(change(t.tags))].sort() }))
+      .filter((c) => c.before.join() !== c.after.join())
+    for (const c of changes) update.mutate({ id: c.id, patch: { tags: c.after } })
+    if (changes.length)
+      toast({
+        message: message(changes.length),
+        undo: () => changes.forEach((c) => update.mutate({ id: c.id, patch: { tags: c.before } })),
+      })
   }
 }
 

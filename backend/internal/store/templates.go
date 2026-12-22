@@ -24,6 +24,7 @@ type Template struct {
 	PlanTime    *string  `json:"plan_time"`
 	Estimate    *int     `json:"estimate_minutes"`
 	Subtasks    []string `json:"subtasks"`
+	Tags        []string `json:"tags"`
 	CreatedAt   string   `json:"created_at"`
 	UpdatedAt   string   `json:"updated_at"`
 }
@@ -38,6 +39,7 @@ type TemplateInput struct {
 	PlanTime    *string  `json:"plan_time"`
 	Estimate    *int     `json:"estimate_minutes"`
 	Subtasks    []string `json:"subtasks"`
+	Tags        []string `json:"tags"`
 }
 
 // ApplyInput is the day of the new task and what to use instead of the template's fields.
@@ -49,19 +51,21 @@ type ApplyInput struct {
 	Priority     *int
 	PlanTime     *string
 	Estimate     *int
+	Tags         []string // added to the template's
 }
 
 const templateColumns = `id, name, title, description, project_id, priority, plan_time, estimate_minutes,
-	subtasks, created_at, updated_at`
+	subtasks, tags, created_at, updated_at`
 
 func scanTemplate(row interface{ Scan(...any) error }) (Template, error) {
 	var t Template
-	var subs string
+	var subs, tags string
 	err := row.Scan(&t.ID, &t.Name, &t.Title, &t.Description, &t.ProjectID, &t.Priority, &t.PlanTime,
-		&t.Estimate, &subs, &t.CreatedAt, &t.UpdatedAt)
+		&t.Estimate, &subs, &tags, &t.CreatedAt, &t.UpdatedAt)
 	if err != nil {
 		return t, err
 	}
+	t.Tags = splitTags(tags)
 	t.Subtasks = []string{}
 	err = json.Unmarshal([]byte(subs), &t.Subtasks)
 	return t, err
@@ -127,6 +131,11 @@ func (s *Store) cleanTemplate(ctx context.Context, in *TemplateInput) (string, e
 		subs = append(subs, title)
 	}
 	in.Subtasks = subs
+	tags, err := cleanTags(in.Tags)
+	if err != nil {
+		return "", err
+	}
+	in.Tags = tags
 	b, err := json.Marshal(subs)
 	return string(b), err
 }
@@ -138,8 +147,9 @@ func (s *Store) CreateTemplate(ctx context.Context, in TemplateInput) (Template,
 	}
 	now := nowUTC()
 	res, err := s.db.ExecContext(ctx, `INSERT INTO templates (name, title, description, project_id, priority,
-		plan_time, estimate_minutes, subtasks, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		in.Name, in.Title, in.Description, in.ProjectID, in.Priority, in.PlanTime, in.Estimate, subs, now, now)
+		plan_time, estimate_minutes, subtasks, tags, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		in.Name, in.Title, in.Description, in.ProjectID, in.Priority, in.PlanTime, in.Estimate, subs,
+		joinTags(in.Tags), now, now)
 	if err != nil {
 		return Template{}, err
 	}
@@ -157,8 +167,9 @@ func (s *Store) UpdateTemplate(ctx context.Context, id int64, in TemplateInput) 
 		return Template{}, err
 	}
 	res, err := s.db.ExecContext(ctx, `UPDATE templates SET name = ?, title = ?, description = ?, project_id = ?,
-		priority = ?, plan_time = ?, estimate_minutes = ?, subtasks = ?, updated_at = ? WHERE id = ?`,
-		in.Name, in.Title, in.Description, in.ProjectID, in.Priority, in.PlanTime, in.Estimate, subs, nowUTC(), id)
+		priority = ?, plan_time = ?, estimate_minutes = ?, subtasks = ?, tags = ?, updated_at = ? WHERE id = ?`,
+		in.Name, in.Title, in.Description, in.ProjectID, in.Priority, in.PlanTime, in.Estimate, subs,
+		joinTags(in.Tags), nowUTC(), id)
 	if err != nil {
 		return Template{}, err
 	}
@@ -191,7 +202,7 @@ func (s *Store) TemplateFromTask(ctx context.Context, taskID int64, name string)
 		return Template{}, err
 	}
 	in := TemplateInput{Name: name, Title: t.Title, Description: t.Description, ProjectID: t.ProjectID,
-		Priority: t.Priority, PlanTime: t.PlanTime, Estimate: t.Estimate}
+		Priority: t.Priority, PlanTime: t.PlanTime, Estimate: t.Estimate, Tags: t.Tags}
 	for _, st := range subs {
 		in.Subtasks = append(in.Subtasks, st.Title)
 	}
@@ -205,7 +216,8 @@ func (s *Store) ApplyTemplate(ctx context.Context, id int64, in ApplyInput) (Tas
 		return Task{}, err
 	}
 	nt := NewTask{Title: tpl.Title, Description: tpl.Description, ProjectID: tpl.ProjectID,
-		Priority: tpl.Priority, PlanDate: in.PlanDate, PlanTime: tpl.PlanTime, Estimate: tpl.Estimate}
+		Priority: tpl.Priority, PlanDate: in.PlanDate, PlanTime: tpl.PlanTime, Estimate: tpl.Estimate,
+		Tags: append(append([]string{}, tpl.Tags...), in.Tags...)}
 	if in.Title != nil && strings.TrimSpace(*in.Title) != "" {
 		nt.Title = *in.Title
 	}

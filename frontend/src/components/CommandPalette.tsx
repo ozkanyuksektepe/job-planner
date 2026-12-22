@@ -21,17 +21,20 @@ import {
   Sun,
   Trash2,
   LayoutTemplate,
+  Tags,
+  Tag,
   type LucideIcon,
 } from 'lucide-react'
 import ProjectDialog from './ProjectDialog'
 import { QUICK_ADD_ID } from './QuickAdd'
 import { cn, Kbd } from './ui'
 import { api, type ApplyTemplate, type Task } from '../lib/api'
-import { useApplyTemplate, useCreateTask, useProjects, useSearch, useTemplates } from '../lib/hooks'
+import { useApplyTemplate, useCreateTask, useProjects, useSearch, useTags, useTemplates } from '../lib/hooks'
 import { addDays, formatShortDate, parseKey, startOfWeek, toKey, todayKey } from '../lib/dates'
 import { closeOverlay, openOverlay, useOverlay } from '../lib/palette'
 import { parseQuickAdd, templateTitle } from '../lib/quickParse'
 import { fold, searchTerms } from '../lib/search'
+import { tagHref } from '../lib/tags'
 import { STATUS_DOT, STATUS_LABEL } from '../lib/tasks'
 import { useTheme } from '../lib/theme'
 import { toast } from '../lib/toast'
@@ -99,6 +102,7 @@ function Palette({ onNewProject }: { onNewProject: () => void }) {
   const create = useCreateTask()
   const apply = useApplyTemplate()
   const { data: templates } = useTemplates()
+  const { data: tags } = useTags()
 
   /**
    * Adds a task from a template to day (with what was typed instead of its fields) and opens it.
@@ -151,6 +155,7 @@ function Palette({ onNewProject }: { onNewProject: () => void }) {
       page('stats', 'İstatistikler', '/istatistik', BarChart3, 'grafik'),
       page('backups', 'Yedekler', '/yedek', DatabaseBackup, 'yedek geri yükle csv dışa aktar'),
       page('templates', 'Şablonlar', '/sablonlar', LayoutTemplate, 'şablon hazır görev'),
+      page('tags', 'Etiketler', '/etiketler', Tags, 'etiket'),
       page('trash', 'Çöp kutusu', '/cop', Trash2, 'silinenler geri getir'),
       {
         id: 'new-task',
@@ -223,6 +228,17 @@ function Palette({ onNewProject }: { onNewProject: () => void }) {
             run: go(`/projeler/${p.id}`),
           }),
         ),
+      ...(tags ?? []).map(
+        (t): Item => ({
+          id: `tag-${t.tag}`,
+          group: 'Etiketler',
+          label: `@${t.tag}`,
+          text: `@${t.tag} etiket`,
+          icon: Tag,
+          hint: <span className="text-xs text-zinc-400">{t.open} açık</span>,
+          run: go(tagHref(t.tag)),
+        }),
+      ),
       ...(templates ?? []).map(
         (t): Item => ({
           id: `template-${t.id}`,
@@ -236,7 +252,7 @@ function Palette({ onNewProject }: { onNewProject: () => void }) {
       ),
     ]
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projects, templates, theme, today])
+  }, [projects, templates, tags, theme, today])
 
   const items: Item[] = useMemo(() => {
     const terms = searchTerms(q)
@@ -300,6 +316,7 @@ function Palette({ onNewProject }: { onNewProject: () => void }) {
         parsed.estimate?.label,
         parsed.project && `#${parsed.project.name}`,
         parsed.priority && `!${parsed.priority.label}`,
+        ...parsed.tags.map((t) => `@${t}`),
       ].filter(Boolean)
       out.push({
         id: 'add-template',
@@ -318,6 +335,7 @@ function Palette({ onNewProject }: { onNewProject: () => void }) {
             ...(parsed.priority && { priority: parsed.priority.value }),
             ...(parsed.time && { plan_time: parsed.time }),
             ...(parsed.estimate && { estimate_minutes: parsed.estimate.minutes }),
+            tags: parsed.tags,
           }),
       })
     } else if (parsed.title.trim()) {
@@ -328,6 +346,7 @@ function Palette({ onNewProject }: { onNewProject: () => void }) {
         parsed.estimate?.label,
         parsed.project && `#${parsed.project.name}`,
         parsed.priority && `!${parsed.priority.label}`,
+        ...parsed.tags.map((t) => `@${t}`),
       ].filter(Boolean)
       out.push({
         id: 'add',
@@ -351,6 +370,7 @@ function Palette({ onNewProject }: { onNewProject: () => void }) {
               priority: parsed.priority?.value,
               plan_time: parsed.time ?? null,
               estimate_minutes: parsed.estimate?.minutes ?? null,
+              tags: parsed.tags,
             })
             .then(
               (t) => {

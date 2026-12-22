@@ -53,6 +53,8 @@ type Task struct {
 	// Checklist progress.
 	SubtasksDone  int `json:"subtasks_done"`
 	SubtasksTotal int `json:"subtasks_total"`
+	// Tags, sorted (see tags.go).
+	Tags []string `json:"tags"`
 }
 
 // TaskPatch lists the fields to change; nil means "leave as is".
@@ -72,6 +74,8 @@ type TaskPatch struct {
 	Estimate     *int
 	// Sets the count outright (undo restores it); otherwise moving the task later counts itself.
 	PostponeCount *int
+	// Replaces the task's tags.
+	Tags *[]string
 }
 
 // NewTask is the input for CreateTask.
@@ -84,6 +88,7 @@ type NewTask struct {
 	PlanDate    *string
 	PlanTime    *string
 	Estimate    *int
+	Tags        []string
 }
 
 // taskColumns is selected FROM tasks (unaliased): the repeat fields come from its recurrence.
@@ -95,15 +100,20 @@ const taskColumns = `id, project_id, title, description, status, priority, plan_
 	(SELECT weekdays FROM recurrences r WHERE r.id = tasks.recurrence_id),
 	(SELECT month_week FROM recurrences r WHERE r.id = tasks.recurrence_id),
 	(SELECT COUNT(*) FROM subtasks s WHERE s.task_id = tasks.id AND s.done),
-	(SELECT COUNT(*) FROM subtasks s WHERE s.task_id = tasks.id)`
+	(SELECT COUNT(*) FROM subtasks s WHERE s.task_id = tasks.id),
+	(SELECT GROUP_CONCAT(tag, ',') FROM task_tags tt WHERE tt.task_id = tasks.id)`
 
 func scanTask(row interface{ Scan(...any) error }) (Task, error) {
 	var t Task
-	var wd *string
+	var wd, tags *string
 	err := row.Scan(&t.ID, &t.ProjectID, &t.Title, &t.Description, &t.Status, &t.Priority, &t.PlanDate,
 		&t.PlanTime, &t.Estimate, &t.SortOrder, &t.PostponeCount, &t.ApprovedAt, &t.CompletedAt, &t.CreatedAt, &t.UpdatedAt,
 		&t.RecurrenceID, &t.Repeat, &t.RepeatStart, &t.RepeatInterval, &wd, &t.RepeatMonthWeek,
-		&t.SubtasksDone, &t.SubtasksTotal)
+		&t.SubtasksDone, &t.SubtasksTotal, &tags)
+	t.Tags = []string{}
+	if tags != nil {
+		t.Tags = splitTags(*tags)
+	}
 	t.RepeatWeekdays = []int{}
 	if wd != nil {
 		t.RepeatWeekdays = parseWeekdays(*wd)
@@ -119,6 +129,7 @@ type TaskFilter struct {
 	Undated   bool    // no plan_date
 	ProjectID *int64
 	Status    *string
+	Tag       *string // carries this tag
 }
 
 // ListTasks returns matching tasks: dated ones by day, then undated; within a day by sort_order
@@ -170,8 +181,12 @@ func (s *Store) ListTasks(ctx context.Context, f TaskFilter) ([]Task, error) {
 		where = append(where, "status = ?")
 		args = append(args, *f.Status)
 	}
+	if f.Tag != nil {
+		where = append(where, "EXISTS (SELECT 1 FROM task_tags tt WHERE tt.task_id = tasks.id AND tt.tag = ?)")
+		args = append(args, NormalizeTag(*f.Tag))
+	}
 	if len(where) == 0 {
-		return nil, &ValidationError{"give at least one filter: date, from/to, overdue, undated, project_id or status"}
+		return nil, &ValidationError{"give at least one filter: date, from/to, overdue, undated, project_id, status or tag"}
 	}
 
 	rows, err := s.db.QueryContext(ctx, `SELECT `+taskColumns+` FROM tasks WHERE `+strings.Join(where, " AND ")+`
@@ -217,10 +232,19 @@ func (s *Store) CreateTask(ctx context.Context, in NewTask) (Task, error) {
 	if err := s.validateTask(ctx, &t); err != nil {
 		return Task{}, err
 	}
+	tags, err := cleanTags(in.Tags)
+	if err != nil {
+		return Task{}, err
+	}
 	now := nowUTC()
 	applyStatusTimestamps(&t, now)
 
-	res, err := s.db.ExecContext(ctx, `
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Task{}, err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `
 		INSERT INTO tasks (project_id, title, description, status, priority, plan_date, plan_time,
 		                   estimate_minutes, sort_order, approved_at, completed_at, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, (`+firstSortOrder+`), ?, ?, ?, ?)`,
@@ -231,6 +255,12 @@ func (s *Store) CreateTask(ctx context.Context, in NewTask) (Task, error) {
 	}
 	id, err := res.LastInsertId()
 	if err != nil {
+		return Task{}, err
+	}
+	if err := setTaskTags(ctx, tx, id, tags); err != nil {
+		return Task{}, err
+	}
+	if err := tx.Commit(); err != nil {
 		return Task{}, err
 	}
 	return s.GetTask(ctx, id)
@@ -279,10 +309,21 @@ func (s *Store) UpdateTask(ctx context.Context, id int64, p TaskPatch) (Task, er
 	if err := s.validateTask(ctx, &t); err != nil {
 		return Task{}, err
 	}
+	var tags []string
+	if p.Tags != nil {
+		if tags, err = cleanTags(*p.Tags); err != nil {
+			return Task{}, err
+		}
+	}
 	now := nowUTC()
 	applyStatusTimestamps(&t, now)
 
-	_, err = s.db.ExecContext(ctx, `
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Task{}, err
+	}
+	defer tx.Rollback()
+	_, err = tx.ExecContext(ctx, `
 		UPDATE tasks SET project_id = ?, title = ?, description = ?, status = ?, priority = ?, plan_date = ?,
 		       plan_time = ?, estimate_minutes = ?, postpone_count = ?,
 		       sort_order = CASE WHEN ? THEN (`+firstSortOrder+`) ELSE sort_order END,
@@ -293,6 +334,14 @@ func (s *Store) UpdateTask(ctx context.Context, id int64, p TaskPatch) (Task, er
 		dateChanged, t.PlanDate,
 		t.ApprovedAt, t.CompletedAt, now, id)
 	if err != nil {
+		return Task{}, err
+	}
+	if p.Tags != nil {
+		if err := setTaskTags(ctx, tx, id, tags); err != nil {
+			return Task{}, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
 		return Task{}, err
 	}
 	return s.GetTask(ctx, id)
