@@ -73,7 +73,7 @@ Veri modeli: görev bir **güne** (`plan_date`, NULL = tarihsiz) ve isteğe bağ
 | `make run` | `build` + binary'yi başlatır (http://127.0.0.1:8080) |
 | `make app` | `build` + `bin/jobPlanner.app` (Mac uygulaması, `swiftc` gerekir) |
 | `make install-app` | `app` + `~/Applications/jobPlanner.app`'e kurar/günceller (uygulama kapalı olmalı) |
-| `make check` | `go vet` + `go test` + `go build` + frontend build (tip kontrolü dahil) |
+| `make check` | `go vet` + `go test` + `go build` + frontend testleri + frontend build (tip kontrolü dahil) |
 
 Go Homebrew ile kurulu: `/opt/homebrew/bin/go` (Makefile PATH'e ekler). Veritabanı varsayılan olarak repo kökünde `jobplanner.db`, yedekleri `backups/` klasöründe (ikisi de gitignore'da).
 
@@ -146,6 +146,11 @@ API:
 Sade ve nötr: renkler `zinc` tonları, tek vurgu rengi `accent` (indigo, `index.css` `@theme`'de) ve az kullanılır. Birincil buton koyu (`zinc-900`). Kartlar `rounded-xl border-zinc-200/80 shadow-card`; görev listeleri tek kart içinde `divide-y` satırlar. Durumlar renkli nokta + metin (`STATUS_DOT`); bölüm başlıkları küçük, büyük harfli `zinc-400`. Yazı tipi Inter.
 
 Açık/koyu tema: sol alttaki kayan göstergeli Light | Dark seçici (`ThemeToggle`; takvimde de sol altta) `<html>`'e `dark` sınıfı koyar, seçim `localStorage`'da (`lib/theme.ts`), kayıt yoksa sistem tercihi; `index.html`'deki küçük betik ilk boyamadan önce uygular. Koyu tema `index.css`'teki `.dark` bloğunda renk değişkenlerini yeniden tanımlayarak çalışır (zinc ölçeği ters, `white` = yüzey, açık tonlar yarı saydam), bu yüzden bileşenlere `dark:` sınıfı yazmaya gerek yok: yalnızca zinc/white ve tanımlı tonları kullan. Renkli zemin üstündeki beyaz yazı için `text-white` değil `text-on-color` kullan.
+
+## Testler
+
+- Go: `store`, `backup`, `web` paketlerinde birim testleri; `internal/api/api_test.go` her uç noktayı gerçek HTTP istekleriyle, geçici veritabanında dener (`newServer`, `call`). Yeni uç nokta eklenince oraya test yazılır; tüm testler koşunca `TestMain` denenmemiş uç nokta varsa hata verir.
+- Frontend: `src/lib/*.test.ts`, Node'un kendi test aracıyla (`npm test`; paket yok, Node 22.18+). `test/resolve.mjs` uzantısız import'ları `.ts`'ye çevirir. Yalnızca React'siz `lib` kodu denenir.
 
 ## Kurallar
 

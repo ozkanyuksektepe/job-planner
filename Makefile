@@ -28,7 +28,7 @@ run: build
 
 check:
 	cd backend && go vet ./... && go test ./... && go build ./...
-	cd frontend && npm run build
+	cd frontend && npm test && npm run build
 	touch backend/internal/web/dist/.gitkeep
 
 # The Mac app: a window with the server inside (macos/). Needs Xcode's command line tools.

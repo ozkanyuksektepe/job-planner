@@ -50,6 +50,9 @@ const PRIORITY_LABEL = ['', 'Düşük', 'Orta', 'Yüksek']
 /** Strips trailing punctuation so "yarın," still counts. */
 const clean = (w: string) => fold(w).replace(/[.,;:!?]+$/, '')
 
+/** A typed marker's word ("#web," → "web,") without the punctuation after it. */
+const marked = (w: string) => w.slice(1).replace(/[.,;:!?]+$/, '')
+
 /** "14:00" / "9:30" → "14:00" / "09:30"; null if it is not a time of day. */
 function asTime(w: string): string | null {
   const m = w.match(/^(\d{1,2})(?::(\d{2}))?$/)
@@ -82,8 +85,9 @@ function makeDate(today: Date, day: number, month: number, year?: number): Date 
   const y = year ?? today.getFullYear()
   const d = new Date(y, month, day)
   if (d.getMonth() !== month || d.getDate() !== day) return null
-  if (year === undefined && d < today) d.setFullYear(y + 1)
-  return d
+  if (year !== undefined || d >= today) return d
+  const next = new Date(y + 1, month, day)
+  return next.getDate() === day ? next : null // 29 February has no next year's day
 }
 
 export function parseQuickAdd(
@@ -101,8 +105,8 @@ export function parseQuickAdd(
     const w = words[i]
     const f = clean(w)
 
-    if (!out.priority && !ignore.has('priority') && w.startsWith('!') && PRIORITY[fold(w.slice(1))]) {
-      const value = PRIORITY[fold(w.slice(1))]
+    if (!out.priority && !ignore.has('priority') && w.startsWith('!') && Object.hasOwn(PRIORITY, fold(marked(w)))) {
+      const value = PRIORITY[fold(marked(w))]
       out.priority = { value, label: PRIORITY_LABEL[value] }
       used.add(i)
       continue
@@ -135,7 +139,7 @@ export function parseQuickAdd(
     }
 
     if (!ignore.has('tags') && w.startsWith('@')) {
-      const tag = normalizeTag(w.replace(/[.,;:!?]+$/, ''))
+      const tag = normalizeTag(marked(w))
       if (tag && (out.tags.includes(tag) || out.tags.length < 10)) {
         if (!out.tags.includes(tag)) out.tags.push(tag)
         used.add(i)
@@ -143,8 +147,8 @@ export function parseQuickAdd(
       }
     }
 
-    if (!out.template && !ignore.has('template') && w.startsWith('+') && w.length > 1) {
-      const t = matchTemplates(w.slice(1), templates)[0]
+    if (!out.template && !ignore.has('template') && w.startsWith('+') && marked(w)) {
+      const t = matchTemplates(marked(w), templates)[0]
       if (t) {
         out.template = { id: t.id, name: t.name, title: t.title }
         used.add(i)
@@ -152,8 +156,8 @@ export function parseQuickAdd(
       }
     }
 
-    if (!out.project && !ignore.has('project') && w.startsWith('#') && w.length > 1) {
-      const q = fold(w.slice(1))
+    if (!out.project && !ignore.has('project') && w.startsWith('#') && marked(w)) {
+      const q = fold(marked(w))
       const active = projects.filter((p) => !p.archived)
       const key = (p: { name: string }) => fold(p.name).replace(/\s+/g, '')
       const p = active.find((p) => key(p) === q) ?? active.find((p) => key(p).startsWith(q))
