@@ -14,8 +14,13 @@ import { normalizeTag } from './tags'
 //   duration  30dk, 45 dk, 1sa, 1,5 sa, 2 saat, 90 dakika
 //   template  +fatura  (start of a template name, spaces ignored): the task is made from it
 // The matched words are taken out of the title.
+// In a long (pasted) text only the marked ones (# @ ! +) count: a "11/11" or "saat 9" in it is
+// part of the text, and taking it as the date would send the task to another day.
 
 export type ParseKind = 'date' | 'project' | 'priority' | 'time' | 'estimate' | 'template' | 'tags'
+
+/** More words than this is a pasted text, not a typed title. */
+const LONG_TEXT_WORDS = 20
 
 export type QuickParse = {
   title: string
@@ -94,10 +99,12 @@ export function parseQuickAdd(
   text: string,
   projects: Pick<Project, 'id' | 'name' | 'color' | 'archived'>[],
   today: Date,
-  ignore: ReadonlySet<ParseKind> = new Set(),
+  ignored: ReadonlySet<ParseKind> = new Set(),
   templates: Pick<Template, 'id' | 'name' | 'title'>[] = [],
 ): QuickParse {
   const words = text.split(/\s+/).filter(Boolean)
+  const ignore =
+    words.length > LONG_TEXT_WORDS ? new Set<ParseKind>([...ignored, 'date', 'time', 'estimate']) : ignored
   const used = new Set<number>()
   const out: QuickParse = { title: '', tags: [] }
 

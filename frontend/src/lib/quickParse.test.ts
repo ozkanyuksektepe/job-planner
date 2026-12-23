@@ -181,3 +181,11 @@ it('keeps what the user dismissed as text', () => {
   const r = parse(text, ['date'])
   assert.deepEqual([r.date, r.title, r.time], [undefined, 'yarın', '14:00'])
 })
+
+it('does not guess a date, time or duration in a long pasted text', () => {
+  const filler = Array.from({ length: 20 }, (_, i) => `kelime${i}`).join(' ')
+  const text = `11/11 yarın saat 9 30dk ${filler}`
+  const r = parse(`${text} #web !yüksek`)
+  assert.deepEqual([r.date, r.time, r.estimate, r.title], [undefined, undefined, undefined, text])
+  assert.deepEqual([r.project?.id, r.priority?.value], [2, 3])
+})
