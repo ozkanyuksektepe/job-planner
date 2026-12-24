@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom'
 import { Check, NotebookPen, X } from 'lucide-react'
 import { useDayNote, useSaveNote } from '../lib/hooks'
 import { Button, cn, IconButton } from './ui'
+import NotePlanner from './NotePlanner'
 import MarkdownField, { type MarkdownFieldHandle } from './MarkdownField'
 
 /** Links with this hash open the day with its note ready to type in. */
@@ -110,17 +111,22 @@ function NoteEditor({
         </span>
         <IconButton icon={X} label="Notu kapat" onClick={onClose} className="-my-2 -mr-2" />
       </div>
-      <MarkdownField
-        ref={field}
-        id={`note-${date}`}
-        value={body}
-        onChange={setBody}
-        onCommit={commit}
-        rows={5}
-        placeholder="Bu günle ilgili notlar, fikirler, toplantı özetleri… (- [ ] ile yapılacak listesi)"
-        className="block w-full resize-y rounded-b-xl bg-transparent px-4 pt-2 pb-4 text-sm leading-relaxed text-zinc-800 outline-none placeholder:text-zinc-400"
-        viewClassName="min-h-24 rounded-b-xl px-4 pt-2 pb-4 outline-none"
-      />
+      <NotePlanner day={date}>
+        {(itemAction) => (
+          <MarkdownField
+            ref={field}
+            itemAction={itemAction}
+            id={`note-${date}`}
+            value={body}
+            onChange={setBody}
+            onCommit={commit}
+            rows={5}
+            placeholder="Bu günle ilgili notlar, fikirler, toplantı özetleri… (- [ ] ile yapılacak listesi)"
+            className="block w-full resize-y rounded-b-xl bg-transparent px-4 pt-2 pb-4 text-sm leading-relaxed text-zinc-800 outline-none placeholder:text-zinc-400"
+            viewClassName="min-h-24 rounded-b-xl px-4 pt-2 pb-4 outline-none"
+          />
+        )}
+      </NotePlanner>
     </section>
   )
 }

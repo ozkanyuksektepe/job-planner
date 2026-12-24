@@ -196,6 +196,31 @@ body[data-bulk-bar] .toaster {
   cursor: pointer;
 }
 .md .md-check input:disabled { cursor: default; }
+/* At the end of a note's list items (NotePlanner): + to plan it, or a mark that it is planned. */
+.md .md-add, .md .md-planned {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-left: 0.375rem;
+  vertical-align: -0.25rem;
+  border-radius: 0.375rem;
+  user-select: none;
+}
+.md .md-check > .md-add, .md .md-check > .md-planned { margin-left: 0; margin-top: 0.1rem; }
+.md .md-planned { color: var(--color-emerald-500); }
+.md .md-add {
+  cursor: pointer;
+  background: var(--color-zinc-100);
+  color: var(--color-zinc-500);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.md .md-add:hover { background: var(--color-zinc-200); color: var(--color-zinc-900); }
+.md li:hover > .md-add, .md .md-add:focus-visible { opacity: 1; }
+@media (pointer: coarse) { .md .md-add { opacity: 1; } }
 .md .md-ul .md-check { margin-left: -1.25rem; }
 .md .md-code {
   border-radius: 0.25rem;

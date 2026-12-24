@@ -415,6 +415,34 @@ export function useCreateTask() {
   })
 }
 
+/**
+ * Adds several tasks at once, e.g. lines picked in a note, so that they end up in the given order.
+ * Reports what was added even if a later one failed; undo moves them to the trash.
+ */
+export function useAddTasks() {
+  const invalidate = useInvalidateAll()
+  return async (tasks: NewTask[]) => {
+    const created: Task[] = []
+    let error: Error | null = null
+    try {
+      // A new task goes to the top of its day, so the last one is added first.
+      for (const t of [...tasks].reverse()) created.unshift(await api.createTask(t))
+    } catch (e) {
+      error = e as Error
+    }
+    await invalidate()
+    const undo = async () => {
+      try {
+        for (const t of created) await api.deleteTask(t.id)
+      } catch (e) {
+        toast({ message: `Geri alınamadı: ${(e as Error).message}` })
+      }
+      await invalidate()
+    }
+    return { created, error, undo }
+  }
+}
+
 /** Optimistic across every open list; rolls back if the server rejects it. */
 export function useUpdateTask() {
   const qc = useQueryClient()

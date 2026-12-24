@@ -7,6 +7,7 @@ import { renderMarkdown, toggleChecklistLine } from '../lib/markdown'
 import { topicHref } from '../lib/notes'
 import { ConfirmModal } from './Modal'
 import NoteComposer from './NoteComposer'
+import NotePlanner from './NotePlanner'
 import { Card, IconButton } from './ui'
 
 /** A saved note: rendered in full, with its project and edit / delete. */
@@ -47,17 +48,22 @@ export default function MemoCard({ memo, header }: { memo: Memo; header?: React.
           <IconButton icon={Trash2} label="Notu sil" className="size-7" onClick={() => setConfirm(true)} />
         </span>
       </div>
-      <div className="md">
-        {renderMarkdown(memo.body, {
-          onToggle: (line) =>
-            save.mutate({
-              id: memo.id,
-              project_id: memo.project_id,
-              topic_id: memo.topic_id,
-              body: toggleChecklistLine(memo.body, line),
-            }),
-        })}
-      </div>
+      <NotePlanner projectId={memo.project_id}>
+        {(itemAction) => (
+          <div className="md">
+            {renderMarkdown(memo.body, {
+              itemAction,
+              onToggle: (line) =>
+                save.mutate({
+                  id: memo.id,
+                  project_id: memo.project_id,
+                  topic_id: memo.topic_id,
+                  body: toggleChecklistLine(memo.body, line),
+                }),
+            })}
+          </div>
+        )}
+      </NotePlanner>
       <ConfirmModal
         open={confirm}
         onClose={() => setConfirm(false)}

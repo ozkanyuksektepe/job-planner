@@ -1,5 +1,5 @@
 import { forwardRef, useImperativeHandle, useRef, useState } from 'react'
-import { hasTable, renderMarkdown, toggleChecklistLine } from '../lib/markdown'
+import { hasTable, renderMarkdown, toggleChecklistLine, type MarkdownOptions } from '../lib/markdown'
 import { pasteFormatted } from '../lib/paste'
 import { cn } from './ui'
 
@@ -15,6 +15,8 @@ type Props = {
   className?: string
   /** Classes of the rendered view. */
   viewClassName?: string
+  /** See renderMarkdown. */
+  itemAction?: MarkdownOptions['itemAction']
 }
 
 export type MarkdownFieldHandle = { edit: () => void; textarea: HTMLTextAreaElement | null }
@@ -25,7 +27,7 @@ export type MarkdownFieldHandle = { edit: () => void; textarea: HTMLTextAreaElem
  * can be ticked in the rendered view.
  */
 const MarkdownField = forwardRef<MarkdownFieldHandle, Props>(function MarkdownField(
-  { id, value, onChange, onCommit, placeholder, rows = 3, className, viewClassName },
+  { id, value, onChange, onCommit, placeholder, rows = 3, className, viewClassName, itemAction },
   ref,
 ) {
   const [editing, setEditing] = useState(false)
@@ -77,7 +79,7 @@ const MarkdownField = forwardRef<MarkdownFieldHandle, Props>(function MarkdownFi
       title="Düzenlemek için tıklayın"
       onClick={(e) => {
         if (window.getSelection()?.toString()) return // selecting text to copy
-        if ((e.target as Element).closest('a, input')) return
+        if ((e.target as Element).closest('a, input, button')) return
         edit()
       }}
       onKeyDown={(e) => {
@@ -90,6 +92,7 @@ const MarkdownField = forwardRef<MarkdownFieldHandle, Props>(function MarkdownFi
     >
       {renderMarkdown(value, {
         // Saved by the owner's autosave, like typing.
+        itemAction,
         onToggle: (line) => onChange(toggleChecklistLine(value, line)),
       })}
     </div>

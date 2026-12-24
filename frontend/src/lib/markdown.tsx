@@ -10,6 +10,8 @@ export type MarkdownOptions = {
   onToggle?: (line: number) => void
   /** Draw links as plain text (inside something that is itself a link). */
   plainLinks?: boolean
+  /** Drawn at the end of every list item, e.g. a button to plan it; gets the item's source text. */
+  itemAction?: (text: string, done: boolean) => ReactNode
 }
 
 const CHECK_RE = /^(\s*[-*]\s+)\[( |x|X)\](\s+|$)/
@@ -258,6 +260,7 @@ export function renderMarkdown(src: string, opts: MarkdownOptions = {}): ReactNo
           return (
             <li key={k} style={indent}>
               {inline(it.text, opts, k)}
+              {opts.itemAction?.(it.text, false)}
             </li>
           )
         return (
@@ -271,6 +274,7 @@ export function renderMarkdown(src: string, opts: MarkdownOptions = {}): ReactNo
               aria-label={it.text}
             />
             <span className={it.check ? 'text-zinc-400 line-through' : undefined}>{inline(it.text, opts, k)}</span>
+            {opts.itemAction?.(it.text, it.check)}
           </li>
         )
       })

@@ -5,6 +5,7 @@ import Layout from '../components/Layout'
 import MemoCard from '../components/MemoCard'
 import { ConfirmModal } from '../components/Modal'
 import NoteComposer from '../components/NoteComposer'
+import NotePlanner from '../components/NotePlanner'
 import NoteSortSelect from '../components/NoteSortSelect'
 import TopicDialog from '../components/TopicDialog'
 import TopicSquares from '../components/TopicSquares'
@@ -242,27 +243,40 @@ function DayHeading({ date }: { date: string }) {
   )
 }
 
-/** A day's note; it is edited on the day's page. */
+/** A day's note; it is edited on the day's page, which a click anywhere on the card opens. */
 function DayCard({ note }: { note: DayNote }) {
+  const navigate = useNavigate()
+  const href = `/gun/${note.date}#gunun-notu`
   return (
-    <Link
-      to={`/gun/${note.date}#gunun-notu`}
-      className="block rounded-xl border border-zinc-200/80 bg-white px-5 py-4 shadow-card transition hover:border-zinc-300 hover:shadow-pop"
+    // Not one big link: text inside a link cannot be selected by dragging over it.
+    <div
+      onClick={(e) => {
+        if (window.getSelection()?.toString()) return // selecting text to plan or copy
+        if ((e.target as Element).closest('a, button')) return
+        navigate(href)
+      }}
+      className="cursor-pointer rounded-xl border border-zinc-200/80 bg-white px-5 py-4 shadow-card transition hover:border-zinc-300 hover:shadow-pop"
     >
       <div className="mb-2 flex min-h-7 flex-wrap items-center gap-2 text-[13px]">
         <DayHeading date={note.date} />
-        <span className="ml-auto text-[11px] font-medium text-zinc-400">Günün notu</span>
+        <Link to={href} className="ml-auto text-[11px] font-medium text-zinc-400 hover:text-zinc-900">
+          Günün notu
+        </Link>
       </div>
-      <div
-        className={cn(
-          'md max-h-40 overflow-hidden text-zinc-600',
-          // long notes fade out at the cut instead of ending mid-line
-          (note.body.length > 360 || note.body.split('\n').length > 6) &&
-            '[mask-image:linear-gradient(to_bottom,black_70%,transparent)]',
+      <NotePlanner>
+        {(itemAction) => (
+          <div
+            className={cn(
+              'md max-h-40 overflow-hidden text-zinc-600',
+              // long notes fade out at the cut instead of ending mid-line
+              (note.body.length > 360 || note.body.split('\n').length > 6) &&
+                '[mask-image:linear-gradient(to_bottom,black_70%,transparent)]',
+            )}
+          >
+            {renderMarkdown(note.body, { plainLinks: true, itemAction })}
+          </div>
         )}
-      >
-        {renderMarkdown(note.body, { plainLinks: true })}
-      </div>
-    </Link>
+      </NotePlanner>
+    </div>
   )
 }
